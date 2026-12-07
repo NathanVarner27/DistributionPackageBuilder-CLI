@@ -1,0 +1,317 @@
+"""Preview a DPB release draft; when explicitly approved, create an unpublished draft."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import tomllib
+import zipfile
+from pathlib import Path
+
+SLUG = 'NathanVarner27/DistributionPackageBuilder-CLI'
+REPOSITORY_ID = 1486676457
+REPO = 'github.com/' + SLUG
+LIMIT = 125 * 1024**2
+MANIFEST = 'SHA256SUMS.txt'
+LICENSE = re.compile(r'licenses/[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:txt|md)\Z')
+ROOT = {'THIRD-PARTY-NOTICES.txt', 'WINDOWS-QUICK-START.txt'}
+VERSION = re.compile(r'(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}\Z')
+SHA = re.compile(r'[0-9a-f]{40}\Z')
+
+
+def filenames(version):
+    if not VERSION.fullmatch(version):
+        raise ValueError('Expected a three-part stable version')
+    v = 'v' + version
+    return (f'DistributionPackageBuilder-{v}-Source.zip',
+            f'Distribution-Package-Builder-{v}-Windows-x64.exe',
+            f'DistributionPackageBuilder-{v}-Windows-x64-Portable.zip')
+
+
+def hashed(file):
+    h = hashlib.sha256()
+    while chunk := file.read(1024 * 1024):
+        h.update(chunk)
+    return h.hexdigest()
+
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashed(f)
+
+
+def file_info(path, max_size):
+    s = path.lstat()
+    if (not stat.S_ISREG(s.st_mode) or getattr(s, 'st_file_attributes', 0) & 0x400
+            or not 0 < s.st_size <= max_size):
+        raise ValueError(f'Not an ordinary file of the expected size: {path.name}')
+    return s
+
+
+def snapshot(assets, review, names):
+    if {p.name for p in assets.iterdir()} != {*names, MANIFEST}:
+        raise ValueError('ReleaseAssets must contain exactly the three versioned files and SHA256SUMS.txt')
+    for n in (*names, MANIFEST):
+        path = assets/n
+        file_info(path, 65536 if n == MANIFEST else LIMIT)
+        shutil.copyfile(path, review/n)
+        file_info(review/n, 65536 if n == MANIFEST else LIMIT)
+    expected = {}
+    for line in (review/MANIFEST).read_text(encoding='ascii').splitlines():
+        row = re.fullmatch(r'([0-9a-fA-F]{64})  ([A-Za-z0-9_.-]+)', line)
+        if row is None or row[2] in expected or row[2] not in names:
+            raise ValueError('Invalid or duplicate checksum entry')
+        expected[row[2]] = row[1].lower()
+    if set(expected) != set(names) or any(digest(review/n) != h for n, h in expected.items()):
+        raise ValueError('Release asset checksum mismatch')
+    expected[MANIFEST] = digest(review/MANIFEST)
+    return expected
+
+
+def zip_rows(z, maximum):
+    entries = z.infolist()
+    if not 0 < len(entries) <= maximum or sum(x.file_size for x in entries) > 150 * 1024**2:
+        raise ValueError('ZIP inventory exceeds limits')
+    known, files = set(), {}
+    for item in entries:
+        name = item.filename.replace(chr(92), '/').rstrip('/')
+        if (any(not p or p in ('.', '..') or p.endswith(('.', ' ')) or ':' in p
+                for p in name.split('/')) or name.casefold() in known
+                or stat.S_ISLNK(item.external_attr >> 16)
+                or item.create_system == 0 and item.external_attr & 0x400):
+            raise ValueError(f'Unsafe or duplicate ZIP entry: {name}')
+        known.add(name.casefold())
+        if not item.is_dir():
+            files[name] = item
+    return files
+
+
+def source_checks(candidate, reference, version, commit):
+    with zipfile.ZipFile(candidate) as z, zipfile.ZipFile(reference) as expected:
+        a, b = zip_rows(z, 5000), zip_rows(expected, 5000)
+        if z.comment != commit.encode('ascii') or expected.comment != z.comment or set(a) != set(b):
+            raise ValueError('Source ZIP does not identify or contain the exact tested commit')
+        for n in a:
+            with z.open(a[n]) as x, expected.open(b[n]) as y:
+                if hashed(x) != hashed(y):
+                    raise ValueError(f'Source differs from the tested commit: {n}')
+        if tomllib.loads(z.read(a['pyproject.toml']).decode('utf-8'))['project']['version'] != version:
+            raise ValueError('Project version does not match the requested release')
+        notes = f'RELEASE_NOTES-v{version}.md'
+        if notes not in a or not 0 < a[notes].file_size <= 65536:
+            raise ValueError(f'Missing or oversized reviewed release notes: {notes}')
+        return z.read(a[notes])
+
+
+def portable_checks(portable, exe_name, exe_hash):
+    with zipfile.ZipFile(portable) as z:
+        rows = zip_rows(z, 100)
+        names = set(rows)
+        licenses = names - ROOT - {exe_name}
+        if (not ROOT|{exe_name} <= names or not licenses
+                or any(not LICENSE.fullmatch(n) for n in licenses)):
+            raise ValueError('Portable ZIP lacks expected notices, licenses, or EXE')
+        if any(not 0 < rows[n].file_size <= 1024**2 for n in ROOT | licenses):
+            raise ValueError('Empty or oversized notice or license')
+        with z.open(rows[exe_name]) as f:
+            if f.read(2) != b'MZ':
+                raise ValueError('Portable executable does not have a Windows EXE header')
+        with z.open(rows[exe_name]) as f:
+            if hashed(f) != exe_hash:
+                raise ValueError('Portable EXE differs from the standalone EXE')
+        if z.testzip() is not None:
+            raise ValueError('Portable ZIP readback failed')
+
+
+def current_package_text(source, portable, version):
+    """Check release-facing text and match the packaged project license to source."""
+    app_license = 'licenses/DistributionPackageBuilder-LICENSE.txt'
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(portable) as z:
+        if 'LICENSE' not in src.namelist() or app_license not in z.namelist():
+            raise ValueError('Missing source or portable project license')
+        if not 0 < src.getinfo('LICENSE').file_size <= 2**20:
+            raise ValueError('Unexpected source project license size')
+        def normalized(data):
+            return data.replace(b'\r\n', b'\n').strip()
+        if normalized(src.read('LICENSE')) != normalized(z.read(app_license)):
+            raise ValueError('Portable project license differs from source LICENSE')
+        notices = z.read('THIRD-PARTY-NOTICES.txt').splitlines()
+        quick = z.read('WINDOWS-QUICK-START.txt').splitlines()
+        expected_notice = f'Third-party notices for Distribution Package Builder v{version} (Windows x64)'
+        expected_quick = f'Distribution Package Builder {version} | Windows x64'
+        if not notices or notices[0].decode('utf-8-sig') != expected_notice:
+            raise ValueError('Packaged notices heading does not identify the candidate version')
+        if not quick or quick[0].decode('utf-8-sig') != expected_quick:
+            raise ValueError('Packaged quick-start does not identify the candidate version')
+
+
+def command(args, cwd=None, timeout=120):
+    result = subprocess.run([str(v) for v in args], cwd=cwd, capture_output=True,
+                            timeout=timeout, encoding='utf-8', errors='replace')
+    if result.returncode:
+        raise ValueError(result.stderr.strip() or 'Git or GitHub command failed')
+    return result.stdout
+
+
+def git_archive(git, repo, commit, destination):
+    actual = command([git, '-C', repo, 'rev-parse', '--verify', commit+'^{commit}']).strip()
+    if actual != commit:
+        raise ValueError('The exact commit is not available locally')
+    command([git, '-C', repo, 'archive', '--format=zip', '--output='+str(destination), commit])
+
+
+class GitHub:
+    def __init__(self, gh, cwd):
+        self.gh, self.cwd = gh, cwd
+
+    def call(self, args, timeout=120):
+        return command([self.gh, *args], cwd=self.cwd, timeout=timeout)
+
+    def api(self, path, *flags):
+        return json.loads(self.call(['api', '--hostname', 'github.com', *flags, path]))
+
+    def verify_repo(self, *, expected_private):
+        data = self.api(f'repos/{SLUG}')
+        visibility = 'private' if expected_private else 'public'
+        if (data.get('full_name', '').casefold() != SLUG.casefold()
+                or data.get('id') != REPOSITORY_ID
+                or data.get('private') is not expected_private):
+            raise ValueError(f'The intended {visibility} repository could not be verified')
+
+    def checks(self, commit):
+        runs = json.loads(self.call(['run', 'list', '--repo', REPO, '--workflow', 'ci.yml',
+                                    '--branch', 'main', '--event', 'push', '--commit', commit,
+                                    '--limit', '1', '--json', 'headSha,status,conclusion,url']))
+        if not runs or (runs[0].get('headSha'), runs[0].get('status'), runs[0].get('conclusion')) != (
+                commit, 'completed', 'success'):
+            raise ValueError('No successful main-branch CI run for this exact commit')
+        return runs[0]['url']
+
+    def releases(self, tag):
+        pages = self.api(f'repos/{SLUG}/releases?per_page=100', '--paginate', '--slurp')
+        if not isinstance(pages, list) or any(not isinstance(p, list) for p in pages):
+            raise ValueError('Could not read existing releases and drafts')
+        return [r for page in pages for r in page if r.get('tag_name', '').casefold() == tag.casefold()]
+
+    def target_allowed(self, git, tag, commit):
+        if self.releases(tag):
+            return 'this version already has a release or draft'
+        check = subprocess.run([git, 'ls-remote', '--exit-code', '--refs',
+                                f'https://github.com/{SLUG}.git', f'refs/tags/{tag}'],
+                               cwd=self.cwd, capture_output=True, timeout=90)
+        if check.returncode == 0:
+            return 'this tag already exists'
+        if check.returncode != 2:
+            raise ValueError('Could not establish whether this tag already exists')
+        data = self.api(f'repos/{SLUG}/compare/{commit}...main')
+        if data.get('merge_base_commit', {}).get('sha') != commit:
+            raise ValueError('The requested commit is not an ancestor of main')
+        return None
+
+    def create(self, tag, commit, title, notes, expected):
+        args = ['release', 'create', tag, *expected.keys(), '--draft', '--target', commit,
+                '--title', title, '--notes-file', str(notes), '--repo', REPO]
+        print(self.call(args, timeout=600).strip())
+        matches = self.releases(tag)
+        if len(matches) != 1:
+            raise ValueError('Could not verify a unique draft; inspect GitHub before retrying')
+        release = matches[0]
+        assets = release.get('assets', [])
+        if (release.get('draft') is not True or release.get('target_commitish') != commit
+                or len(assets) != len(expected)
+                or {a.get('name'): (a.get('digest'), a.get('size'), a.get('state')) for a in assets}
+                != {n: ('sha256:'+h, (self.cwd/n).stat().st_size, 'uploaded') for n,h in expected.items()}):
+            raise ValueError('Draft or hosted digests did not match; inspect GitHub before retrying')
+        print('PASS: Exact commit and all four hosted asset digests verified. Release is still a draft.')
+        print(release['html_url'])
+
+
+def run(args):
+    names = filenames(args.version)
+    if not SHA.fullmatch(args.commit):
+        raise ValueError('Use the full lowercase commit SHA')
+    tag = 'v'+args.version
+    local = getattr(args, 'local_review', False)
+    public = getattr(args, 'public_destination', False)
+    if local and args.create_draft:
+        raise ValueError('Local review cannot create a draft')
+    if local and public:
+        raise ValueError('Local review cannot select a hosted destination')
+    git = shutil.which('git')
+    gh = None if local else shutil.which('gh')
+    if not git or (not local and not gh):
+        raise ValueError('Git must be available; hosted draft operations also require authenticated GitHub CLI')
+    repo, assets = args.repo.resolve(strict=True), args.assets.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix='DPB-Draft-') as temp:
+        stage = Path(temp)
+        expected = snapshot(assets, stage, names)
+        ref = stage/'Verified-Git-Archive.zip'
+        git_archive(git, repo, args.commit, ref)
+        notes = stage/'Reviewed-Release-Notes.md'
+        notes.write_bytes(source_checks(stage/names[0], ref, args.version, args.commit))
+        portable_checks(stage/names[2], names[1], expected[names[1]])
+        current_package_text(stage/names[0], stage/names[2], args.version)
+        print('PASS: Four files verified; exact source commit and matching portable EXE confirmed.')
+        if local:
+            print(f'Local release review: {tag} | source commit {args.commit}')
+            for n,h in expected.items():
+                print(f'{h}  {n}')
+            print('PASS: Packaged project license matches source; notices and quick-start name this version.')
+            print('Local integrity only. CI, signing, redistribution rights and provider approval are separate.')
+            print('No network request, upload, publication, or installation was performed.')
+            return
+        remote = GitHub(gh, stage)
+        remote.verify_repo(expected_private=not public)
+        ci = remote.checks(args.commit)
+        blocked = remote.target_allowed(git, tag, args.commit)
+        visibility = 'Public' if public else 'Private'
+        print(f'{visibility} destination: {SLUG}\nTag: {tag}\nCommit: {args.commit}\nCI: {ci}')
+        for n, h in expected.items():
+            print(f'{h}  {n}')
+        print(f'Release notes: RELEASE_NOTES-{tag}.md from tested commit')
+        if blocked:
+            if args.create_draft:
+                raise ValueError(f'Upload blocked: {blocked}')
+            print(f'PASS: Upload blocked because {blocked}. Preview only; no changes made.')
+            return
+        if not args.create_draft:
+            print('PASS: Preview only; no changes made.')
+            return
+        print('Confirm only after reviewing release notes and scanning the staged candidates.')
+        approval = f'CREATE PUBLIC REPO DRAFT {tag}' if public else f'CREATE DRAFT {tag}'
+        if input(f'Type {approval} to upload four files to an unpublished draft: ') != approval:
+            print('Cancelled. Nothing uploaded.')
+            return
+        remote.verify_repo(expected_private=not public)
+        if remote.target_allowed(git, tag, args.commit):
+            raise ValueError('The tag or draft appeared during review. Nothing was uploaded')
+        if any(digest(stage/n) != h for n,h in expected.items()):
+            raise ValueError('Staged files changed during review. Nothing was uploaded')
+        remote.create(tag, args.commit, f'Distribution Package Builder {tag}', notes, expected)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--repo', required=True, type=Path, help='Local Git repository with the tested commit')
+    p.add_argument('--assets', required=True, type=Path, help='ReleaseAssets folder containing four files')
+    p.add_argument('--version', required=True)
+    p.add_argument('--commit', required=True)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--local-review', action='store_true', help='Verify local files without GitHub or uploads')
+    mode.add_argument('--create-draft', action='store_true', help='Offer explicit approval to create an unpublished draft')
+    p.add_argument('--public-destination', action='store_true',
+                   help='Require the approved repository to be public; drafts remain unpublished')
+    try:
+        run(p.parse_args())
+    except (OSError, ValueError, KeyError, TypeError, EOFError, subprocess.SubprocessError, zipfile.BadZipFile) as e:
+        raise SystemExit(f'Stopped: {e}. If you approved an upload, inspect GitHub before retrying.') from None
+
+
+if __name__ == '__main__':
+    main()

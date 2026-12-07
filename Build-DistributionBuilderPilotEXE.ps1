@@ -1,0 +1,20 @@
+# Optional. Runs locally on Windows; never installs dependencies or publishes.
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
+$python = if (Get-Command py -ErrorAction SilentlyContinue) { 'py' } else { 'python' }
+if ($python -eq 'py') {
+    & py -3 -m PyInstaller --version 2>$null | Out-Null
+} else {
+    & python -m PyInstaller --version 2>$null | Out-Null
+}
+if ($LASTEXITCODE -ne 0) {
+    throw 'PyInstaller is not installed. No package was installed automatically. Install it in a dedicated Python virtual environment before building.'
+}
+if (Test-Path -LiteralPath '.\dist\DistributionBuilderPilot.exe') {
+    throw 'An existing dist\DistributionBuilderPilot.exe was found. Move or review it before rebuilding; overwrite is disabled.'
+}
+$arguments = @('-m', 'PyInstaller', '--onefile', '--name', 'DistributionBuilderPilot', 'dbp_launcher.py')
+if ($python -eq 'py') { & py -3 @arguments } else { & python @arguments }
+if ($LASTEXITCODE -ne 0) { throw 'Windows executable build failed.' }
+Write-Host 'Built: dist\DistributionBuilderPilot.exe'
+Write-Host 'Run verification and security checks before distribution.'

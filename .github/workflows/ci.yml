@@ -1,0 +1,151 @@
+name: DBP CLI Tests (NO PUBLICATION)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Windows Python tests
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12'
+      - name: Set up Node.js and bundled npm
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+      - name: Install test-only YAML parser
+        shell: bash
+        run: |
+          python -m pip install --only-binary=:all: "PyYAML==6.0.3"
+      - name: Verify DBP version and regression suite
+        shell: bash
+        run: |
+          python --version
+          node --version
+          npm --version
+          python -m unittest discover -s tests -q
+          python -c "import gpb; from gpb.core import GPBError; print('GPB CLI source loaded')"
+      - name: Test draft release guards (mocked GitHub)
+        run: python -I -B scripts/draft_release/Test-DraftChecks.py
+      - name: Verify CLI doctor (read only)
+        shell: bash
+        run: |
+          python -m dbp doctor > gpb-doctor.json
+          python -c "import json; p=json.load(open('gpb-doctor.json',encoding='utf8')); assert p['version']=='0.4.3'; print('GPB doctor passed')"
+          rm gpb-doctor.json
+
+  linux-compatibility:
+    name: Linux compatibility tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12'
+      - name: Set up Node.js and bundled npm
+        uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: '22'
+      - name: Install test-only YAML parser
+        run: |
+          python -m pip install --only-binary=:all: "PyYAML==6.0.3"
+      - name: Run six compatibility checks without skips
+        shell: bash
+        run: |
+          npm --version
+          python - <<'PY'
+          import sys
+          import unittest
+
+          sys.path.insert(0, "tests")
+          names = [
+              "test_bootstrap.BootstrapTest.test_bootstrap_registry_probe_refuses_existing_and_auth_errors",
+              "test_bootstrap.BootstrapTest.test_bootstrap_review_requires_all_confirmations_and_default_branch",
+              "test_bootstrap.BootstrapTest.test_bootstrap_yaml_parses_with_yaml_library_when_available",
+              "test_package_audit.PackageAuditTest.test_generated_bootstrap_shell_gate_rejects_workflow_leak",
+              "test_package_audit.PackageAuditTest.test_real_npm_dry_run_detects_github_files_without_allowlist",
+              "test_safety.SafetyTest.test_preflight_shell_fails_closed_on_404_and_auth_errors",
+          ]
+          suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.skipped:
+              print("Expected all six compatibility tests to run without skips.", file=sys.stderr)
+          sys.exit(0 if result.wasSuccessful() and result.testsRun == len(names) and not result.skipped else 1)
+          PY
+      - name: Test draft release guards (mocked GitHub)
+        run: python -I -B scripts/draft_release/Test-DraftChecks.py
+
+  projectshell-package-windows:
+    name: ProjectShell source ZIP - Windows packaging acceptance
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout verified GPB source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Checkout pinned ProjectShell source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: NathanVarner27/ProjectShell
+          ref: 447fddfca8c69ab6dacf38d91f5a01762c719019
+          path: ProjectShell
+          persist-credentials: false
+      - name: Set up Python for GPB local package builder
+        uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12'
+      - name: Package and verify ProjectShell on Windows (NO PUBLICATION)
+        shell: powershell
+        run: |
+          python scripts/verify_projectshell_package_windows.py --repo ProjectShell --out "$env:RUNNER_TEMP\\gpb-projectshell-source-$env:GITHUB_RUN_ID"
+      - name: Verify official ProjectShell v1.1.0 Windows release assets (NO EXECUTION)
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = Join-Path $env:RUNNER_TEMP 'ProjectShellRelease-1.1.0'
+          New-Item -ItemType Directory -Path $assets -Force | Out-Null
+          gh release download v1.1.0 --repo NathanVarner27/ProjectShell --dir $assets --pattern 'ProjectShell-v1.1.0-Windows-x64*'
+          if ($LASTEXITCODE -ne 0) { throw 'ProjectShell v1.1.0 release download failed.' }
+          $wanted = @{
+            'ProjectShell-v1.1.0-Windows-x64-Setup.exe' = 'b875ffe9aec864fad264cbd857970582a275760b0f56a3b5ce715d41cdff51e9'
+            'ProjectShell-v1.1.0-Windows-x64.zip' = 'c0d1a2202b99f935cfc0f431a28adea7074225e6b138fff33a4bbedf0b887211'
+          }
+          foreach ($entry in $wanted.GetEnumerator()) {
+            $file = Join-Path $assets $entry.Key
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw ('Missing release asset: ' + $entry.Key) }
+            $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($digest -ne $entry.Value) { throw ('Release digest mismatch: ' + $entry.Key) }
+            Write-Host ('VERIFIED_RELEASE_SHA256: ' + $entry.Key) -ForegroundColor Green
+          }
+          python ProjectShell/tests/verify_windows_installer_package.py --zip (Join-Path $assets 'ProjectShell-v1.1.0-Windows-x64.zip') --source ProjectShell
+          if ($LASTEXITCODE -ne 0) { throw 'ProjectShell Windows release ZIP integrity test failed.' }
+          Write-Host 'PROJECTSHELL_V1_1_0_RELEASE_PACKAGE_VERIFIED' -ForegroundColor Green
+          python scripts/verify_projectshell_standalone_windows.py --setup (Join-Path $assets 'ProjectShell-v1.1.0-Windows-x64-Setup.exe') --zip (Join-Path $assets 'ProjectShell-v1.1.0-Windows-x64.zip')
+          if ($LASTEXITCODE -ne 0) { throw 'ProjectShell standalone embedded-package verification failed.' }

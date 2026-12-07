@@ -1,0 +1,10 @@
+{
+  "schema": "gpb-functional-api-v1",
+  "tests": [
+    {
+      "export": "add",
+      "args": [2, 3],
+      "expected": 5
+    }
+  ]
+}

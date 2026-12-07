@@ -1,0 +1,13 @@
+Distribution Package Builder: one-command release preparation (Windows review)
+Use Python 3.14.10 x64, local Git, and authenticated gh with access to
+NathanVarner27/DistributionPackageBuilder-CLI.
+Pass a full commit with successful main CI and the known v0.4.1 portable ZIP
+from the legacy private repository. The baseline hash check is unchanged.
+The review candidate writes a separate folder and never uploads or publishes.
+It stops if native dependencies / collected runtime data or the license changed.
+If successful, review ReleaseAssets and the sibling logs. Do not reuse these
+v0.4.1 test outputs to replace the published v0.4.1 assets.
+Defender, clean-machine, licensing review for changed dependencies, signing,
+draft upload, and publication are separate.
+
+To resume after a comparison stop, pass --resume with the previous review folder.

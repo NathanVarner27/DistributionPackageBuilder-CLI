@@ -1,0 +1,19 @@
+DPB draft-release command | Windows review kit
+Requires trusted Python 3.11+ (the DPB build uses 3.14.10), Git, and gh
+signed in with access to NathanVarner27/DistributionPackageBuilder-CLI.
+Use a recent gh with support for "gh api --paginate --slurp".
+
+py -3.14 -I -B Prepare-DistributionPackageBuilderDraft.py --repo REPO --assets RELEASEASSETS --version VERSION --commit FULL_SHA
+
+Without --create-draft, it only reads Git and GitHub and verifies local files.
+It tests the four files, source against the exact local commit, portable EXE
+against standalone EXE, successful main CI and the expected repository identity and visibility.
+Private is expected by default. After the new repository is made public,
+pass --public-destination, whether previewing or creating a draft.
+An existing release, draft, or tag blocks creation, even when upload is requested.
+Before future use, review release notes and scan the package, then add
+--create-draft. The CLI asks to type CREATE DRAFT vVERSION before upload.
+For a public destination use CREATE PUBLIC REPO DRAFT vVERSION instead.
+It verifies the result remains a draft and all four hosted digests match.
+It never publishes, updates existing releases, signs, installs, or scans files.
+If an upload fails after confirmation, inspect GitHub before any retry.

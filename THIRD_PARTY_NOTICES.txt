@@ -1,0 +1,8 @@
+Distribution Builder Pilot 0.2.0 — distribution review notices
+
+DBP: MIT; see LICENSE (original copyright preserved).
+Python 3.13.17 Windows embeddable distribution: see runtime/LICENSE.txt for Python and included third-party terms. The runtime is reused unchanged.
+Native components identified in the prior SBOM: OpenSSL 3.5.9, SQLite 3.50.4.0, Microsoft C Runtime 14.51.36247.0, libffi (version unconfirmed).
+The Python license file includes Microsoft redistribution conditions and libffi attribution. Confirm the applicable Microsoft terms, exact component versions, OpenSSL notices, launcher provenance, NDlog helper redistribution rights, and the PyInstaller bootloader/runtime notices before any public distribution.
+The setup executable is built using PyInstaller 6.22.1; its redistribution terms and bundled dependencies require separate review.
+This is an incomplete release-review inventory, not a certification of redistribution rights.

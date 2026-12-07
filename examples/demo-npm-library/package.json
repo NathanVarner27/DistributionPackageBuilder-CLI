@@ -1,0 +1,12 @@
+{
+  "name": "@gpb-example/tiny-math",
+  "version": "0.1.0",
+  "description": "Offline packaging demo; do not publish to a registry",
+  "main": "src/index.js",
+  "files": ["src", "README.md", "LICENSE"],
+  "license": "MIT",
+  "repository": "https://github.com/gpb-example/tiny-math",
+  "scripts": {
+    "test": "node -e \"console.log('Demo only')\""
+  }
+}

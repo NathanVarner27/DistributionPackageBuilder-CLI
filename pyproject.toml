@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "distribution-builder-pilot-cli"
+version = "0.4.3"
+description = "Local-first, human-approved Windows distribution and GitHub release preparation CLI"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Distribution Package Builder contributors"}]
+
+[project.scripts]
+dbp = "dbp.cli:main"
+gpb = "dbp.cli:main" # legacy compatibility
+nrb = "dbp.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["dbp*", "gpb*"]
