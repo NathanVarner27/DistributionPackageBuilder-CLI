@@ -141,12 +141,13 @@ def local_imports(planned, entry):
     return sorted(modules)
 
 
-def spec_text(source, entry, stem, resource, hidden):
+def spec_text(source, entry, stem, resource, hidden, release_notice_file=None):
     # The spec is generated here. No project-supplied spec or custom hook is run.
+    datas = [(str(release_notice_file), '.')] if release_notice_file is not None else []
     return f'''from pathlib import Path
 import re
 a = Analysis([{str(source/entry)!r}], pathex=[{str(source)!r}], binaries=[],
-             datas=[], hiddenimports={hidden!r}, hookspath=[], runtime_hooks=[], excludes=[],
+             datas={datas!r}, hiddenimports={hidden!r}, hookspath=[], runtime_hooks=[], excludes=[],
              noarchive=False)
 runtime = re.compile({RUNTIME_RE!r}, re.I)
 a.binaries = [row for row in a.binaries if not runtime.fullmatch(Path(row[0]).name)]
@@ -193,7 +194,7 @@ def verify_inventory(path):
     require(not DLL_IN_LIST.search(listing),'A Microsoft Visual C++ runtime DLL is still bundled.')
 
 
-def build(python,root,entry,dest,fields,planned):
+def build(python,root,entry,dest,fields,planned, *, release_notice_file=None):
     require(is_windows(),'Building a portable Windows executable requires Windows.')
     require(not dest.is_relative_to(root),'Choose a project folder that does not contain the output folder.')
     logdir=dest/'Checks'
@@ -220,7 +221,12 @@ def build(python,root,entry,dest,fields,planned):
     resource=dest/'Windows-Version.txt'
     text_file(resource,version_text(fields,filename))
     spec=dest/'Build.spec'
-    text_file(spec,spec_text(source,entry,stem,resource,local_imports(planned,entry)))
+    if release_notice_file is not None:
+        require(release_notice_file.name == 'DPB-RELEASE-LICENSES.txt'
+                and 0 < regular(release_notice_file).st_size <= 16 * 1024**2,
+                'Unexpected reviewed release notice file.')
+    text_file(spec,spec_text(source,entry,stem,resource,local_imports(planned,entry),
+                             release_notice_file))
     candidate=dest/'Unverified'
     print('Building the local executable. This may take a few minutes...',flush=True)
     step([builder,'-I','-B','-m','PyInstaller','--clean','--log-level','WARN','--distpath',candidate,

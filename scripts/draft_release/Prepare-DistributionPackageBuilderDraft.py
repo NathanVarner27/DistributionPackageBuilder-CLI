@@ -21,6 +21,8 @@ LIMIT = 125 * 1024**2
 MANIFEST = 'SHA256SUMS.txt'
 LICENSE = re.compile(r'licenses/[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:txt|md)\Z')
 ROOT = {'THIRD-PARTY-NOTICES.txt', 'WINDOWS-QUICK-START.txt'}
+APACHE_SHA = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30'
+LEGACY_MIT_SHA = 'cadbc88648a656d32ff4a289fa1030086df79cabfe2dcfe7ef845adb5004881b'
 VERSION = re.compile(r'(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}\Z')
 SHA = re.compile(r'[0-9a-f]{40}\Z')
 
@@ -141,6 +143,24 @@ def current_package_text(source, portable, version):
             return data.replace(b'\r\n', b'\n').strip()
         if normalized(src.read('LICENSE')) != normalized(z.read(app_license)):
             raise ValueError('Portable project license differs from source LICENSE')
+        if tuple(map(int, version.split('.'))) >= (0, 4, 4):
+            required = {
+                'NOTICE': 'licenses/DistributionPackageBuilder-NOTICE.txt',
+                'LICENSE-MIT.txt': 'licenses/DistributionPackageBuilder-LICENSE-MIT.txt',
+            }
+            project = tomllib.loads(src.read('pyproject.toml').decode('utf-8'))['project']
+            if (project.get('license') != 'Apache-2.0'
+                    or hashlib.sha256(src.read('LICENSE').replace(b'\r\n', b'\n')).hexdigest() != APACHE_SHA):
+                raise ValueError('The reviewed source must include the exact Apache-2.0 license and metadata')
+            for source_name, packaged_name in required.items():
+                if (source_name not in src.namelist() or packaged_name not in z.namelist()
+                        or not 0 < src.getinfo(source_name).file_size <= 2**20
+                        or not 0 < z.getinfo(packaged_name).file_size <= 2**20
+                        or src.read(source_name) != z.read(packaged_name)):
+                    raise ValueError(f'Portable license companion missing or differs from source: {source_name}')
+            legacy = src.read('LICENSE-MIT.txt').replace(b'\r\n', b'\n')
+            if hashlib.sha256(legacy).hexdigest() != LEGACY_MIT_SHA:
+                raise ValueError('Legacy MIT copyright and notice were not preserved')
         notices = z.read('THIRD-PARTY-NOTICES.txt').splitlines()
         quick = z.read('WINDOWS-QUICK-START.txt').splitlines()
         expected_notice = f'Third-party notices for Distribution Package Builder v{version} (Windows x64)'

@@ -94,6 +94,22 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual({k for k in first if first[k] != second[k]},
                          {"base_library.zip::beta.pyc", "python314.dll"})
 
+    def test_inventory_separately_requires_exact_embedded_license_bytes(self):
+        contents = {'python314.dll': b'runtime', assets.NOTICE_BUNDLE.lower(): b'reviewed'}
+        fake = types.SimpleNamespace(
+            toc={name: (0, 0, len(data), 0, 'b' if name.endswith('.dll') else 'x')
+                 for name, data in contents.items()},
+            extract=contents.__getitem__,
+        )
+        with patch.object(probe, "CArchiveReader", return_value=fake):
+            self.assertEqual(set(probe.inventory('example.exe', b'reviewed')), {'python314.dll'})
+            self.assertIn(assets.NOTICE_BUNDLE.lower(), probe.inventory('example.exe'))
+            with self.assertRaisesRegex(ValueError, 'do not match'):
+                probe.inventory('example.exe', b'changed!')
+            del fake.toc[assets.NOTICE_BUNDLE.lower()]
+            with self.assertRaisesRegex(ValueError, 'not found'):
+                probe.inventory('example.exe', b'reviewed')
+
     def test_inventory_rejects_missing_runtime(self):
         empty = types.SimpleNamespace(toc={})
         with patch.object(probe, "CArchiveReader", return_value=empty):
@@ -143,6 +159,44 @@ class ReleaseAssetsTests(unittest.TestCase):
             self.assertEqual(z.read(exe), self.exe.read_bytes())
             for name, expected in self.notices.items():
                 self.assertEqual(z.read(name), expected)
+
+    def apache_fixture(self):
+        root = SCRIPTS.parent.parent
+        source = self.root / 'source'
+        source.mkdir()
+        for name in ('LICENSE', 'NOTICE', 'LICENSE-MIT.txt'):
+            (source / name).write_bytes((root / name).read_bytes())
+        reviewed = {
+            assets.NOTICES: b'Third-party notices for Distribution Package Builder v0.4.1 (Windows x64)\nUpstream notice.',
+            assets.APP_LICENSE: (source / 'LICENSE-MIT.txt').read_bytes(),
+            'licenses/Example.txt': b'Example upstream bytes\r\n',
+        }
+        return source, reviewed
+
+    def test_apache_transition_keeps_upstream_and_mit_bytes(self):
+        source, reviewed = self.apache_fixture()
+        output = assets.package_notice_files(reviewed, '0.4.4', source, 'Apache-2.0')
+        self.assertEqual(output[assets.APP_LICENSE], (source / 'LICENSE').read_bytes())
+        self.assertEqual(output[assets.APP_NOTICE], (source / 'NOTICE').read_bytes())
+        self.assertEqual(output[assets.LEGACY_LICENSE], reviewed[assets.APP_LICENSE])
+        self.assertEqual(output['licenses/Example.txt'], reviewed['licenses/Example.txt'])
+        self.assertTrue(output[assets.NOTICES].endswith(b'Upstream notice.'))
+        self.assertIn(reviewed['licenses/Example.txt'], assets.embedded_notices(output))
+        self.assertNotIn(assets.APP_NOTICE, reviewed)
+
+    def test_apache_transition_blocks_wrong_metadata_text_or_legacy_notice(self):
+        source, reviewed = self.apache_fixture()
+        for name, license_id in ((None, 'MIT'), ('LICENSE', 'Apache-2.0'),
+                                 ('LICENSE-MIT.txt', 'Apache-2.0'), ('NOTICE', 'Apache-2.0')):
+            before = (source / name).read_bytes() if name else None
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Apache transition'):
+                if name:
+                    (source / name).write_bytes(b'')
+                assets.package_notice_files(reviewed, '0.4.4', source, license_id)
+            if name:
+                (source / name).write_bytes(before)
+        with self.assertRaisesRegex(ValueError, 'project license differs'):
+            assets.package_notice_files(reviewed, '0.4.3', source, {'text': 'MIT'})
 
     def test_checksum_failure_leaves_no_release_outputs(self):
         with self.assertRaisesRegex(ValueError, "EXE SHA-256 differs"):

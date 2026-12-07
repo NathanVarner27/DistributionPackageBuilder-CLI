@@ -127,6 +127,7 @@ def _approve(enabled, message):
 def parser():
     p = argparse.ArgumentParser(description=BANNER)
     p.add_argument('--repo', help='Local repository directory (required for project actions)')
+    p.add_argument('--licenses', action='store_true', help='Display the application licenses and notices')
     sub = p.add_subparsers(dest='command')
     migration = sub.add_parser('settings-migration', help='Preview or explicitly migrate legacy repository preference')
     migration.add_argument('--approve', action='store_true')
@@ -1037,8 +1038,45 @@ def menu(activity=None):
             print('\n[ERROR] ' + str(exc))
 
 
+def show_licenses():
+    if getattr(sys, 'frozen', False):
+        path = Path(sys._MEIPASS) / 'DPB-RELEASE-LICENSES.txt'
+        if not path.is_file():
+            raise GPBError('Licenses are not embedded in this build; use its accompanying distribution notices.')
+        print(path.read_text(encoding='utf-8-sig', errors='replace'), end='')
+        return
+    root = Path(__file__).resolve().parent.parent
+    names = ('LICENSE', 'NOTICE', 'LICENSE-MIT.txt', 'THIRD_PARTY_NOTICES.txt')
+    if not (root / 'pyproject.toml').is_file():
+        from importlib.metadata import PackageNotFoundError, distribution
+        try:
+            installed = distribution('distribution-builder-pilot-cli')
+        except PackageNotFoundError as exc:
+            raise GPBError('The installed application license files were not found.') from exc
+        files = {p.name: installed.locate_file(p) for p in installed.files or ()
+                 if len(p.parts) == 3 and p.parts[0].endswith('.dist-info')
+                 and p.parts[1] == 'licenses' and p.name in names}
+        if set(files) != set(names):
+            raise GPBError('The installed application license files are incomplete.')
+    else:
+        files = {name: root / name for name in names}
+    for name in names:
+        text = files[name].read_text(encoding='utf-8')
+        print(f'=== {name} ===\n{text}')
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
+    if args.licenses:
+        if args.command is not None or args.repo is not None:
+            print('DBP ERROR: Use --licenses by itself.', file=sys.stderr)
+            return 2
+        try:
+            show_licenses()
+            return 0
+        except (GPBError, OSError, ValueError) as exc:
+            print('DBP ERROR: ' + str(exc), file=sys.stderr)
+            return 2
     activity = None
     # Discovery and ordinary automation commands retain their non-attaching behavior.
     if args.command in (None, 'ndlog-check'):

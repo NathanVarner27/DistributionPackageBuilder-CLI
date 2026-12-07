@@ -1,6 +1,6 @@
 # Distribution Package Builder
 
-Version 0.4.3
+Version 0.4.4
 
 Formerly Distribution Builder Pilot (DBP) and GitHub Package Builder (GPB). The dbp and gpb commands remain available.
 
@@ -57,6 +57,11 @@ public publisher trust. Do not install an unfamiliar certificate.
 
 ## License
 
-MIT. See LICENSE and THIRD_PARTY_NOTICES.txt.
+DPB is licensed under Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+[LICENSE-MIT.txt](LICENSE-MIT.txt) preserves the prior MIT terms and attribution.
+The npm example and bundled dependencies keep their own terms. See
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and the licenses in the Windows
+portable ZIP. The standalone Windows EXE displays its bundled notices with
+`--licenses`.
 
 Historical GPB documentation is preserved in docs/legacy-v0.1.12.

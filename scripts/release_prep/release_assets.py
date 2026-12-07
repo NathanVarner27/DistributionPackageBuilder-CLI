@@ -12,6 +12,11 @@ LIMIT = 125 * 1024 * 1024
 LICENSE = re.compile(r"licenses/[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:txt|md)\Z")
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 QUICKSTART = "WINDOWS-QUICK-START.txt"
+APP_LICENSE = "licenses/DistributionPackageBuilder-LICENSE.txt"
+APP_NOTICE = "licenses/DistributionPackageBuilder-NOTICE.txt"
+LEGACY_LICENSE = "licenses/DistributionPackageBuilder-LICENSE-MIT.txt"
+APACHE_SHA = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+NOTICE_BUNDLE = "DPB-RELEASE-LICENSES.txt"
 
 
 def names(version: str) -> tuple[str, str, str]:
@@ -80,8 +85,48 @@ def versioned_notice_files(reviewed: dict[str, bytes], version: str) -> dict[str
     return {**reviewed, NOTICES: updated}
 
 
+def package_notice_files(reviewed: dict[str, bytes], version: str, source: Path,
+                         project_license) -> dict[str, bytes]:
+    # Never change the approved upstream files. The transition is only from the
+    # application text already in the pinned baseline to the reviewed Apache text.
+    matches = [n for n in reviewed if n.casefold() == APP_LICENSE.casefold()]
+    if len(matches) != 1:
+        raise ValueError("Expected exactly one application license in the baseline.")
+    normalize = lambda b: b.replace(b"\r\n", b"\n").strip()
+    app = (source / "LICENSE").read_bytes()
+    baseline_name = matches[0]
+    output = versioned_notice_files(reviewed, version)
+    if tuple(map(int, version.split("."))) < (0, 4, 4):
+        if normalize(reviewed[baseline_name]) != normalize(app):
+            raise ValueError("The project license differs from the approved portable package.")
+        return output
+    legacy = (source / "LICENSE-MIT.txt").read_bytes()
+    notice = (source / "NOTICE").read_bytes()
+    if (project_license != "Apache-2.0"
+            or hashlib.sha256(app.replace(b"\r\n", b"\n")).hexdigest() != APACHE_SHA
+            or normalize(legacy) != normalize(reviewed[baseline_name])
+            or not notice.strip() or len(notice) > 2**20):
+        raise ValueError("Apache transition requires the approved Apache text, NOTICE and baseline MIT attribution.")
+    if {APP_NOTICE.casefold(), LEGACY_LICENSE.casefold()} & {n.casefold() for n in reviewed}:
+        raise ValueError("Baseline contains a reserved application notice path.")
+    del output[baseline_name]
+    output.update({APP_LICENSE: app, APP_NOTICE: notice, LEGACY_LICENSE: legacy})
+    heading, sep, body = output[NOTICES].partition(b"\n")
+    output[NOTICES] = (heading + sep + b"\nDPB application: Apache License 2.0. See the DPB LICENSE and NOTICE"
+                       b" in licenses/. The previous MIT attribution is preserved alongside them."
+                       b" Bundled components retain their own licenses.\n" + body)
+    return output
+
+
+def embedded_notices(notices: dict[str, bytes]) -> bytes:
+    return b"".join(b"\n=== " + n.encode("ascii") + b" ===\n" + data + b"\n"
+                    for n, data in sorted(notices.items()))
+
+
 def release_quickstart(version: str) -> str:
     names(version)
+    license_hint = ("Run the EXE with --licenses to display the bundled licenses and notices.\n"
+                    if tuple(map(int, version.split("."))) >= (0, 4, 4) else "")
     return (
         f"Distribution Package Builder {version} | Windows x64\n\n"
         "Portable app. No installer is included. The executable is unsigned.\n"
@@ -90,6 +135,7 @@ def release_quickstart(version: str) -> str:
         "https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist\n"
         "Open the EXE for the menu, or pass --help for command-line options.\n"
         "Keep the bundled notices and licenses with the application.\n"
+        + license_hint
     )
 
 

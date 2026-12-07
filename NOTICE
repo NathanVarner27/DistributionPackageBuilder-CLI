@@ -1,0 +1,11 @@
+Distribution Package Builder
+Copyright 2026 GitHub Package Builder contributors
+
+The application, including its NDlog integration adapter, is released under
+the Apache License, Version 2.0. The optional NDlog service is a separate project.
+
+Prior MIT license and attribution are preserved in LICENSE-MIT.txt. Earlier
+MIT releases retain their original terms. The separately
+licensed npm demonstration retains its own MIT license.
+
+See THIRD-PARTY-NOTICES.txt and the accompanying licenses for third-party terms.

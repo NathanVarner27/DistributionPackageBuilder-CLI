@@ -1,15 +1,18 @@
 """DBP identity, legacy aliases, settings migration, and launch-file tests."""
 import os, tempfile, unittest, json
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 import dbp, gpb
+from dbp import cli
 from dbp.cli import BANNER
 from dbp.core import VERSION, GPBError
 from dbp.settings import recent_repo, remember_repo, settings_path
 
 class DBPIdentityTests(unittest.TestCase):
     def test_title(self):
-        self.assertEqual(VERSION, '0.4.3')
+        self.assertEqual(VERSION, '0.4.4')
         self.assertIn('Distribution Package Builder', BANNER)
         self.assertEqual(dbp.__version__, VERSION)
     def test_legacy_import_alias(self):
@@ -18,6 +21,21 @@ class DBPIdentityTests(unittest.TestCase):
         from dbp.cli import main as new_main
         self.assertIs(OldError, GPBError)
         self.assertIs(old_main, new_main)
+    def test_licenses_from_source_and_the_frozen_reviewed_bundle(self):
+        source = StringIO()
+        with redirect_stdout(source):
+            self.assertEqual(cli.main(['--licenses']), 0)
+        self.assertIn('Apache License', source.getvalue())
+        self.assertIn('=== LICENSE-MIT.txt ===', source.getvalue())
+        with tempfile.TemporaryDirectory() as folder:
+            bundle = Path(folder) / 'DPB-RELEASE-LICENSES.txt'
+            bundle.write_text('Verified notice fixture', encoding='utf-8')
+            output = StringIO()
+            with redirect_stdout(output), patch.object(cli.sys, 'frozen', True, create=True), \
+                 patch.object(cli.sys, '_MEIPASS', folder, create=True):
+                self.assertEqual(cli.main(['--licenses']), 0)
+            self.assertEqual(output.getvalue(), 'Verified notice fixture')
+
     def test_settings_legacy_fallback(self):
         with tempfile.TemporaryDirectory() as temp:
             base=Path(temp); repo=base/'repo'; repo.mkdir()

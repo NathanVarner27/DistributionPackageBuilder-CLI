@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=65"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "distribution-builder-pilot-cli"
-version = "0.4.3"
+version = "0.4.4"
 description = "Local-first, human-approved Windows distribution and GitHub release preparation CLI"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "LICENSE-MIT.txt", "THIRD_PARTY_NOTICES.txt"]
 authors = [{name = "Distribution Package Builder contributors"}]
 
 [project.scripts]

@@ -17,8 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from release_assets import (LIMIT, assemble, digest, names, release_quickstart, sha,
-                            verified_notice_files, versioned_notice_files)
+from release_assets import (APP_NOTICE, LIMIT, NOTICE_BUNDLE, assemble, digest, embedded_notices,
+                            names, package_notice_files, release_quickstart, sha, verified_notice_files)
 
 SLUG = 'NathanVarner27/DistributionPackageBuilder-CLI'
 REPOSITORY_ID = 1486676457
@@ -129,20 +129,21 @@ def run(args):
     source_zip = work/'Candidate-Source.zip'
     command([git, '-C', repo, 'archive', '--format=zip', '--output='+str(source_zip), args.commit])
     open_source(source_zip, source)
-    version = tomllib.loads((source/'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
+    project = tomllib.loads((source/'pyproject.toml').read_text(encoding='utf-8'))['project']
+    version = project['version']
     names(version)
-    lic = [v for n, v in notices.items() if n.casefold() == 'licenses/distributionpackagebuilder-license.txt']
-    normalize = lambda b: b.replace(b'\r\n', b'\n').strip()
-    if len(lic) != 1 or normalize(lic[0]) != normalize((source/'LICENSE').read_bytes()):
-        raise ValueError('The project license differs from the approved portable package.')
-    notices = versioned_notice_files(notices, version)
+    notices = package_notice_files(notices, version, source, project.get('license'))
+    bundle = None
+    if APP_NOTICE in notices:
+        bundle = work/NOTICE_BUNDLE
+        bundle.write_bytes(embedded_notices(notices))
 
     print(f'Tested commit: {args.commit}\nCI: {ci_url}\nCandidate version: {version}')
 
     sys.path.insert(0, str(source))
     from dbp.core import VERSION
     from dbp.distribution_discovery import build_metadata
-    from dbp.portable_exe import BUILD_TOOLS, PYTHON_VERSION, build, plan_files, smoke
+    from dbp.portable_exe import BUILD_TOOLS, PYTHON_VERSION, build, environment, plan_files, smoke, step
     if (VERSION != version or tuple(BUILD_TOOLS) != EXPECTED_TOOLS
             or tuple(PYTHON_VERSION) != (3, 14, 10)):
         raise ValueError('Version or toolchain differs from the approved release inputs.')
@@ -164,16 +165,18 @@ def run(args):
                 or record.get('build_tools') != list(EXPECTED_TOOLS)):
             raise ValueError('Saved build receipt does not match this commit or executable.')
     else:
-        print('Local only. Approval downloads pinned build tools from PyPI and runs the candidate with --help.')
+        print('Local only. Approval downloads pinned build tools from PyPI and runs the candidate'
+              ' with --help and, when included, --licenses.')
         if input('Type BUILD RELEASE to proceed: ') != 'BUILD RELEASE':
             print('Cancelled. No build tools installed and no candidate EXE run.')
             return
         build_dir = work/'WindowsBuild'
         build_dir.mkdir()
         deliverables, exe, record = build(Path(sys.executable), source, entry, build_dir,
-                                          fields, planned)
+                                          fields, planned, release_notice_file=bundle)
     venv_python = build_dir/'BuildTools'/'Scripts'/'python.exe'
-    result = command([venv_python, '-I', '-B', HERE/'inventory_probe.py', old_exe, exe],
+    result = command([venv_python, '-I', '-B', HERE/'inventory_probe.py', old_exe, exe,
+                      *([bundle] if bundle else [])],
                      cwd=work, capture_output=True, text=True, encoding='utf-8')
     inventory = json.loads(result)
     (work/'Runtime-Comparison.json').write_text(json.dumps(inventory, indent=2)+'\n', encoding='utf-8')
@@ -181,7 +184,7 @@ def run(args):
         changed = ', '.join(list(inventory['changes'])[:8])
         raise ValueError(f'Bundled runtime files differ. Review notices before packaging: {changed}')
     if args.resume:
-        if input('Type TEST EXE to run the verified candidate with --help: ') != 'TEST EXE':
+        if input('Type TEST EXE to test candidate help and included license display: ') != 'TEST EXE':
             print('Cancelled. Candidate EXE was not run.')
             return
         smoke_dir = work/'ResumeSmoke'
@@ -194,6 +197,18 @@ def run(args):
     help_log = (smoke_dir/'HelpTest'/'Help.txt').read_text(encoding='utf-8', errors='replace')
     if not re.search(r'\bCLI v'+re.escape(version)+r'\b', help_log):
         raise ValueError('The executable help did not report the expected CLI version.')
+
+    if bundle:
+        license_log = work/'License-Display.txt'
+        isolated = work/'LicenseTest'
+        step([exe, '--licenses'], isolated, environment(isolated), license_log, 'License display check', 90)
+        if license_log.stat().st_size > 16 * 1024**2 or sha(exe) != record['sha256']:
+            raise ValueError('The license display test output or executable hash was unexpected.')
+        license_output = license_log.read_bytes()
+        if (b'Apache License' not in license_output
+                or b'DistributionPackageBuilder-LICENSE-MIT.txt' not in license_output):
+            raise ValueError('The executable did not display its bundled licenses.')
+        print('PASS: The EXE embeds and displays the reviewed licenses and notices.')
 
     assets = work/'ReleaseAssets'
     quickstart = work/'Release-Quick-Start.txt'

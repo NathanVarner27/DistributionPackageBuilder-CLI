@@ -18,7 +18,7 @@ access to the new release repo. The EXE uses the separately installed Microsoft
 Visual C++ v14 x64 runtime.
 
 ```powershell
-$repo = 'NathanVarner27/DistributionPackageBuilder'
+$repo = 'NathanVarner27/DistributionPackageBuilder-CLI'
 $work = (Get-Location).Path
 $commit = Read-Host 'Full, tested main merge commit SHA'
 $version = Read-Host 'Version without v (must match pyproject.toml)'
@@ -43,7 +43,7 @@ py -3.14 -I -B (Join-Path $work 'scripts\release_prep\Prepare-DistributionPackag
 ```
 
 Check the displayed commit and version before typing `BUILD RELEASE`. This
-permits the pinned build-tool download and a local `--help` run. Record the new
+permits the pinned build-tool download and local `--help` and `--licenses` checks. Record the new
 `ReleaseAssets` folder. Expect four files:
 
 - `DistributionPackageBuilder-v<version>-Source.zip`
@@ -51,14 +51,18 @@ permits the pinned build-tool download and a local `--help` run. Record the new
 - `DistributionPackageBuilder-v<version>-Windows-x64-Portable.zip`
 - `SHA256SUMS.txt`
 
-If bundled runtime files or the license differ, stop for review and update the
-notices/baseline before proceeding. Preparation updates the notice heading to
-the candidate version and generates a release quick-start. Upstream license
-texts stay unchanged. If the project license differs from the baseline, the
-command stops for review. Don't substitute the old repository notice
-for the reviewed notices inside the portable ZIP. A matching runtime inventory
-doesn't imply byte-for-byte reproducible builds. If resuming a locally completed
-build, pass `--resume` with that review folder; the receipt and EXE must match.
+The runtime inventory must still match the pinned baseline. Starting with
+v0.4.4, the release tool accepts the exact Apache-2.0 application license,
+requires NOTICE and the unchanged prior MIT attribution, and preserves every
+reviewed upstream license file. It checks the copy of those notices embedded in
+the EXE separately from the runtime inventory and tests the `--licenses` output
+under a temporary profile. Local review and GitHub draft preview check the ZIP
+copies against source. Do not reuse an older MIT draft as an Apache release.
+
+Don't substitute the older repository notice for the reviewed Windows notices.
+Matching runtime inventory doesn't imply byte-for-byte reproducible builds.
+If resuming, pass `--resume` with the local review folder. The build receipt,
+EXE hash and embedded notices must match.
 
 Scan the exact `ReleaseAssets` folder with Microsoft Defender or your trusted
 scanner. Stop if there's a detection, a changed hash, or a failed verification.
