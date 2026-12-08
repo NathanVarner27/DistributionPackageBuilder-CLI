@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           python -m dbp doctor > gpb-doctor.json
-          python -c "import json; p=json.load(open('gpb-doctor.json',encoding='utf8')); assert p['version']=='0.4.4'; print('GPB doctor passed')"
+          python -c "import json, tomllib; p=json.load(open('gpb-doctor.json',encoding='utf8')); expected=tomllib.load(open('pyproject.toml','rb'))['project']['version']; assert p['version']==expected; print('DPB doctor passed')"
           rm gpb-doctor.json
 
   linux-compatibility:

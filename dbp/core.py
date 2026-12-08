@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
-VERSION = "0.4.4"
+VERSION = "0.4.5"
 MAX_FILES = 4000
 MAX_FILE_BYTES = 12 * 1024 * 1024
 MAX_TOTAL_BYTES = 100 * 1024 * 1024

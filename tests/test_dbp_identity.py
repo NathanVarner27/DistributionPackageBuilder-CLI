@@ -12,7 +12,7 @@ from dbp.settings import recent_repo, remember_repo, settings_path
 
 class DBPIdentityTests(unittest.TestCase):
     def test_title(self):
-        self.assertEqual(VERSION, '0.4.4')
+        self.assertEqual(VERSION, '0.4.5')
         self.assertIn('Distribution Package Builder', BANNER)
         self.assertEqual(dbp.__version__, VERSION)
     def test_legacy_import_alias(self):
@@ -55,7 +55,7 @@ class DBPIdentityTests(unittest.TestCase):
         launcher = root/'Start-DistributionPackageBuilder.cmd'
         self.assertIn('-m dbp', launcher.read_text())
         self.assertNotIn('Start-DistributionBuilderPilot.cmd', launcher.read_text())
-        self.assertTrue((root/'RELEASE_NOTES-v0.4.4.md').is_file())
+        self.assertTrue((root/'RELEASE_NOTES-v0.4.5.md').is_file())
         self.assertEqual([p.name for p in root.glob('*.ps1')], ['DistributionPackageBuilder.ps1'])
         self.assertFalse(list(root.glob('*.py')))
         builder = (root/'scripts'/'Build-WindowsEXE.ps1').read_text()
