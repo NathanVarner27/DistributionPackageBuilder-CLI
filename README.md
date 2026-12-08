@@ -18,6 +18,18 @@ The release page also has a standalone EXE, the exact reviewed source ZIP, and c
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\DistributionPackageBuilder-v0.4.5-Windows-x64-Portable.zip'
 ```
 
+### Install with Scoop (Windows x64)
+
+Install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) first if it is not already installed. In a standard PowerShell window with Scoop installed:
+
+```powershell
+scoop bucket add dpb https://github.com/NathanVarner27/DistributionPackageBuilder-CLI
+scoop install dpb/dpb
+dpb --help
+```
+
+This repository hosts the [DPB Scoop manifest](bucket/dpb.json). It downloads the same checksummed portable ZIP from GitHub Releases. This is the project's own bucket, not a Scoop Extras listing. To remove DPB, run `scoop uninstall dpb`.
+
 ## What you can do
 
 | Task | What DPB does |

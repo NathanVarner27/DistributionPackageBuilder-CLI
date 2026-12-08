@@ -1,0 +1,24 @@
+{
+    "version": "0.4.5",
+    "description": "Command-line tools for preparing, verifying, and reviewing software releases.",
+    "homepage": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI",
+    "license": "Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.5/DistributionPackageBuilder-v0.4.5-Windows-x64-Portable.zip",
+            "hash": "579b845abf6cdb17ab2d025e4642170635834642dbb1da9397018537ab4396b8"
+        }
+    },
+    "bin": "dpb.ps1",
+    "notes": "Requires the Microsoft Visual C++ v14 x64 Redistributable, installed separately: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist",
+    "pre_install": [
+        "$launcher = @'",
+        "$root = Split-Path -Parent $PSScriptRoot",
+        "$exe = Join-Path $root '0.4.5\\Distribution-Package-Builder-v0.4.5-Windows-x64.exe'",
+        "if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The versioned DPB executable is missing.' }",
+        "& $exe @args",
+        "exit $LASTEXITCODE",
+        "'@",
+        "Set-Content -LiteralPath (Join-Path $dir 'dpb.ps1') -Value $launcher -Encoding ASCII -ErrorAction Stop"
+    ]
+}
