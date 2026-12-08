@@ -44,6 +44,23 @@ In **Distribution Center**, add your channels with **3**, prepare or attach file
 | **Share-ready status and metadata** | GitHub Flavored Markdown, CommonMark, and Reddit Markdown (`.md`); Discord message text and Slack app/webhook *mrkdwn* (`.txt`); supporting status and metadata CSVs. Choose the public-share option to omit private submission records and local file counts. Review the content before sharing. |
 | **Discovery and channel prep** | A static HTML discovery page (`index.html`), resized PNG artwork with a JSON verification report, and a local Scoop candidate manifest (`.json`) from a reviewed ZIP. The HTML is saved locally; DPB does not host the page. |
 
+## Where to upload or submit your files
+
+Start with one versioned download URL you control. Put the checksum next to the download. Catalogs such as WinGet and Scoop usually point to that download rather than hosting the binary themselves.
+
+| Destination | What goes there |
+| --- | --- |
+| **[GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)** | Attach release files to a version tag: source ZIP, portable ZIP, Windows EXE, and `SHA256SUMS.txt`. Add release notes so users know which file to choose. |
+| **[GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/introduction-to-github-packages)** | Publish a package in the format the selected registry accepts. Use its npm registry for an npm package, or wrap ZIPs, EXEs, and checksum files into an OCI artifact for [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry). An OCI file bundle is not a runnable container. |
+| **[WinGet](https://learn.microsoft.com/en-us/windows/package-manager/package/repository)** | Host the supported installer or portable ZIP at a public, versioned URL. Submit the YAML manifests, including the download URL and SHA-256, to `microsoft/winget-pkgs` for review. The pull request contains the manifests, not the binary. |
+| **[Scoop](https://github.com/ScoopInstaller/Scoop/wiki/App-Manifests)** | Put the JSON manifest in your Scoop bucket and point it at the hosted ZIP or other supported download. Include the SHA-256. Submission to Scoop Extras is a separate review. |
+| **[Chocolatey](https://docs.chocolatey.org/en-us/create/create-packages/)** | Build and test a Chocolatey-specific `.nupkg`, then submit it to the community repository or your private feed. A ZIP or EXE by itself is not a Chocolatey package. |
+| **[Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/upload-app-packages)** | Submit a Store-ready MSIX through Partner Center and provide the required listing assets. An unsigned local DPB candidate still needs to meet Store requirements and pass certification. Eligible EXE/MSI installers use a [separate submission route](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements). |
+| **[SourceForge](https://sourceforge.net/p/forge/documentation/Files/) or your own download site** | Publish versioned ZIPs, EXEs, and checksums in a release folder. For a discovery page, publish the exported `index.html` to a static host such as [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages) and link to the release files. |
+| **[npm](https://docs.npmjs.com/creating-and-publishing-unscoped-public-packages), [PyPI](https://packaging.python.org/en/latest/tutorials/packaging-projects/), or [NuGet](https://learn.microsoft.com/en-us/nuget/nuget-org/publish-a-package)** | Use the ecosystem’s native format: an eligible npm `.tgz`, a Python wheel or source distribution for PyPI, or a NuGet `.nupkg`. DPB can track exact versions on all three, but a general source ZIP will not substitute for a registry package. |
+
+Use public-share Markdown or text for announcements and reviewed PNG artwork for listings that request it. Keep settings CSVs, private review records, and raw build logs out of public uploads unless you have reviewed them for disclosure. This table describes where files can go, not what DPB automatically submits or where DPB itself is listed.
+
 ## Channel coverage and limits
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
