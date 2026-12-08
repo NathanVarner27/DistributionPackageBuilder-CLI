@@ -1,5 +1,5 @@
 Distribution Package Builder
-Copyright 2026 GitHub Package Builder contributors
+Copyright 2026 Distribution Package Builder contributors
 
 The application, including its NDlog integration adapter, is released under
 the Apache License, Version 2.0. The optional NDlog service is a separate project.
