@@ -1,4 +1,7 @@
-# DBP v0.2.0 Release Acceptance
+# DBP v0.2.0 Release Acceptance (historical)
+
+This checklist records the v0.2.0 pilot. It is not the status of the public
+v0.4.4 release. See the [current download and platform notes](README.md#download).
 
 Completed:
 

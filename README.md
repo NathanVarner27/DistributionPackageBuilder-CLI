@@ -1,67 +1,65 @@
 # Distribution Package Builder
 
-Version 0.4.4
+Distribution Package Builder (DPB) is a local-first command-line tool for preparing
+and verifying software distribution packages. Its numbered menus guide you through
+repository inspection, packaging, and reviewed release operations.
 
-Formerly Distribution Builder Pilot (DBP) and GitHub Package Builder (GPB). The dbp and gpb commands remain available.
+## Download
 
-DBP is a local-first, Windows-first, numbered command-line
-application for inspecting software repositories, preparing
-distribution packages and reviewing GitHub publication operations.
+[**Download v0.4.4 from GitHub Releases**](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.4).
 
-## Features
+- **Windows x64:** Start with the portable ZIP. It includes the EXE, quick-start
+  instructions, and license notices. The standalone EXE is also available.
+- **Source:** Use the uploaded source ZIP to get the exact reviewed release source.
+- **Verify a download:** Compare its SHA-256 with `SHA256SUMS.txt` from the same
+  release. For example, on Windows run
+  `Get-FileHash -Algorithm SHA256 -LiteralPath '.\DistributionPackageBuilder-v0.4.4-Windows-x64-Portable.zip'`.
 
-- Read-only repository assessment.
-- Local source ZIP and npm package preparation.
-- Windows ZIP, EXE and MSIX distribution workflows.
-- Artifact integrity verification.
-- GitHub Actions workflow preparation.
-- Guarded GitHub release and GHCR operations.
-- Explicit approval before supported publication operations.
-- Optional external service integrations.
+The Windows EXE is unsigned and is not an installer. It requires the separately
+installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+Extract the portable ZIP and open the EXE. Pass `--licenses` to display the bundled
+notices. The release checks do not replace a clean-machine installation test.
 
-## Running from source
+## What it does
 
-Python 3.10 or later is required.
+- Inspect repositories without modifying them.
+- Prepare and verify local source ZIPs, eligible npm packages, and Windows packages.
+- Use **option 25, Distribution Center**, to track release channels and start
+  a release. Building a candidate does not publish it.
+- Prepare GitHub Actions workflows and review supported GitHub Release and GHCR
+  operations. Publication requires explicit approval.
 
-**Linux: Supported from source, but not fully tested.** CI runs selected compatibility and draft-release checks only. Windows packaging and launcher workflows require Windows.
+Support for preparing a package does not mean DPB itself is listed in that channel.
+GitHub Releases is the verified public download channel for v0.4.4.
 
-On Windows, run Start-DistributionPackageBuilder.cmd. Existing launchers still work.
+## Run from source
 
-Alternatively:
+Python 3.10 or later is required. On Windows, run `Start-DistributionPackageBuilder.cmd`
+or open a terminal in the checkout and run:
 
-    python -m dbp
+```text
+python -m dbp
+python -m dbp doctor
+python -m unittest discover -s tests -v
+```
 
-## Diagnostics
+Linux is supported from source but not fully tested. CI runs selected Linux
+compatibility and release-guard checks. Windows packaging and launchers require Windows.
+Optional integrations, including NDlog, may be unavailable in bundled runtimes.
 
-    python -m dbp doctor
+Previously named Distribution Builder Pilot and GitHub Package Builder, the tool
+keeps the `dbp` and `gpb` commands for compatibility.
 
-## Tests
+## Documentation
 
-    python -m unittest discover -s tests -v
-
-## Distribution formats
-
-Windows x64 portable ZIP, standalone setup EXE and MSIX
-release candidates have been built and tested.
-
-The MSIX test signature is self-signed and does not establish
-public publisher trust. Do not install an unfamiliar certificate.
-
-## Known limitations
-
-- NDlog attachment may be unavailable in bundled runtimes.
-- External ecosystem services are optional.
-- Dependency installation requires separate approval.
-- A subprocess resource warning remains under investigation.
-- Public redistribution and release security review are incomplete.
+- [Distribution Center guide](DBP-DISTRIBUTION-CENTER.md)
+- [Maintainer release runbook](docs/DPB-RELEASE-RUNBOOK.md)
+- [v0.4.4 release notes](RELEASE_NOTES-v0.4.4.md)
+- [Historical GPB documentation](docs/legacy-v0.1.12/README.md)
 
 ## License
 
 DPB is licensed under Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 [LICENSE-MIT.txt](LICENSE-MIT.txt) preserves the prior MIT terms and attribution.
-The npm example and bundled dependencies keep their own terms. See
-[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and the licenses in the Windows
-portable ZIP. The standalone Windows EXE displays its bundled notices with
-`--licenses`.
-
-Historical GPB documentation is preserved in docs/legacy-v0.1.12.
+The npm example and bundled dependencies retain their own terms. See
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and the notices in the Windows portable ZIP.
