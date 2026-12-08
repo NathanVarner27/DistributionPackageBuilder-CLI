@@ -159,3 +159,15 @@ The workflow does not change package visibility. To confirm public distribution
 separately, check GitHub package settings and verify anonymous digest and file
 readback before reporting it public in Distribution Center. The OCI artifact
 holds files and is not a runnable container or a Microsoft Store submission.
+
+## 7. GitHub Packages: v0.4.5 file bundle
+
+For the DPB 0.4.5 profile, use Distribution Center → **22 → 5** from the
+reviewed source checkout. Type
+`UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.5` only after
+checking the displayed version. The manual workflow uses the four public
+v0.4.5 GitHub Release files and their pinned hashes. It requires the existing
+package and the previous 0.4.4 tag, checks that 0.4.5 is unused before assigning
+it to the reviewed digest, and reads all four files back by digest. It does not
+change visibility, add a `latest` tag, or alter 0.4.4. Verify the new tag and files
+anonymously before reporting public availability.

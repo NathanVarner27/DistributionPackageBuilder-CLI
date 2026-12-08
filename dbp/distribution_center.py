@@ -979,17 +979,20 @@ def dpb_self_release_menu(profile):
     if profile['meta']['name'].casefold()!='distribution package builder':
         print('Select or add a Distribution Package Builder release with option 11 first.')
         return None
+    from .self_release import (GHCR_WORKFLOWS, build_local_release, github_draft_release,
+                               github_packages_release, review_local_release)
+    version=profile['meta']['version']
     while True:
-        print('\nDPB self-release | '+profile['meta']['version'])
-        choice=choose([('plan','Preview or set up the six distribution channels'),
-                       ('build','Build and verify a local Windows release candidate'),
-                       ('assets','Review the exact release files before a GitHub draft'),
-                       ('draft','Preview or create an unpublished GitHub draft'),
-                       ('ghcr','Upload the reviewed v0.4.4 files to GitHub Packages')])
+        print('\nDPB self-release | '+version)
+        choices=[('plan','Preview or set up the six distribution channels'),
+                 ('build','Build and verify a local Windows release candidate'),
+                 ('assets','Review the exact release files before a GitHub draft'),
+                 ('draft','Preview or create an unpublished GitHub draft')]
+        if version in GHCR_WORKFLOWS:
+            choices.append(('ghcr',f'Upload the reviewed v{version} files to GitHub Packages'))
+        choice=choose(choices)
         if choice is None:return None
         if choice=='plan':return dpb_release_path(profile)
-        from .self_release import (build_local_release, github_draft_release,
-                                   github_packages_release, review_local_release)
         action={'build':build_local_release,'assets':review_local_release,'draft':github_draft_release,'ghcr':github_packages_release}[choice]
         action(profile['meta']['version'])
 

@@ -64,3 +64,31 @@ class PackagesDispatchTests(unittest.TestCase):
         ]):
             with self.assertRaisesRegex(self_release.CenterError, 'inventory'):
                 self_release.ghcr_owner_inventory('gh')
+
+
+    def test_v045_requires_an_existing_package_and_exact_approval(self):
+        info = subprocess.CompletedProcess([], 0, stdout=json.dumps({
+            'id': 1486676457, 'full_name': self_release.GHCR_REPO,
+            'visibility': 'public', 'default_branch': 'main',
+        }))
+        with patch.object(self_release, 'ask', return_value=self_release.GHCR_V044_APPROVAL), \
+                patch.object(self_release.subprocess, 'run') as run:
+            self_release.github_packages_release('0.4.5')
+        run.assert_not_called()
+        with patch.object(self_release, 'ask', return_value=self_release.GHCR_V045_APPROVAL), \
+                patch.object(self_release.shutil, 'which', return_value='gh'), \
+                patch.object(self_release, 'ghcr_owner_inventory', return_value='first-package-verified-absent'), \
+                patch.object(self_release.subprocess, 'run', return_value=info) as run:
+            with self.assertRaisesRegex(self_release.CenterError, 'existing GitHub package'):
+                self_release.github_packages_release('0.4.5')
+        run.assert_called_once()
+        with patch.object(self_release, 'ask', return_value=self_release.GHCR_V045_APPROVAL), \
+                patch.object(self_release.shutil, 'which', return_value='gh'), \
+                patch.object(self_release, 'ghcr_owner_inventory', return_value='existing-package'), \
+                patch.object(self_release.subprocess, 'run', side_effect=[info, subprocess.CompletedProcess([], 0)]) as run:
+            self_release.github_packages_release('0.4.5')
+        self.assertEqual(run.call_args.args[0], [
+            'gh', 'workflow', 'run', 'dpb-v045-ghcr.yml', '--repo',
+            'github.com/NathanVarner27/DistributionPackageBuilder-CLI', '--ref', 'main',
+            '-f', 'approval=' + self_release.GHCR_V045_APPROVAL, '-f', 'owner_inventory=existing-package',
+        ])
