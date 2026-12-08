@@ -85,7 +85,15 @@ Organizations can evaluate DPB for internal or commercial workflows under the in
 
 ## Run from source
 
-The core CLI requires Python 3.10 or newer. From a reviewed checkout, run `Start-DistributionPackageBuilder.cmd` on Windows or use:
+The published Windows portable ZIP has one executable to open. If you are working **from source** instead, use **`DistributionPackageBuilder.ps1`** as the main Windows entry point. From the checkout, run:
+
+```powershell
+.\DistributionPackageBuilder.ps1
+```
+
+The launcher needs Python 3.10 or newer. It opens the same DPB menu and forwards CLI arguments, such as `doctor` or `--licenses`. The old CMD shortcut still works for compatibility. Build and release helpers live under `scripts/`; you do not need to run them to open DPB.
+
+For a direct Python invocation or to run from source on Linux:
 
 ```text
 python -m dbp

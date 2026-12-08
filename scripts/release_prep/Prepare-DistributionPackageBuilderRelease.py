@@ -55,6 +55,14 @@ def check_ci(gh, commit, cwd):
     return rows[0]['url']
 
 
+def source_entry(source):
+    # Preserve the reviewed loader path for earlier tagged source layouts.
+    for name in ('scripts/release_prep/dbp_launcher.py', 'dbp_launcher.py'):
+        if (source/name).is_file():
+            return name
+    raise ValueError('The reviewed Windows build entry point is missing.')
+
+
 def open_source(source_zip, root):
     seen = set()
     total = 0
@@ -147,7 +155,7 @@ def run(args):
     if (VERSION != version or tuple(BUILD_TOOLS) != EXPECTED_TOOLS
             or tuple(PYTHON_VERSION) != (3, 14, 10)):
         raise ValueError('Version or toolchain differs from the approved release inputs.')
-    entry = 'dbp_launcher.py'
+    entry = source_entry(source)
     fields = build_metadata(PRODUCT, version, PRODUCT, '')
     fields['ProductVersion'] = version
 

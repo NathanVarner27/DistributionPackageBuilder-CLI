@@ -56,22 +56,33 @@ class DBPIdentityTests(unittest.TestCase):
         self.assertIn('-m dbp', launcher.read_text())
         self.assertNotIn('Start-DistributionBuilderPilot.cmd', launcher.read_text())
         self.assertTrue((root/'RELEASE_NOTES-v0.4.4.md').is_file())
-        builder = (root/'Build-WindowsEXE.ps1').read_text()
+        self.assertEqual([p.name for p in root.glob('*.ps1')], ['DistributionPackageBuilder.ps1'])
+        self.assertFalse(list(root.glob('*.py')))
+        builder = (root/'scripts'/'Build-WindowsEXE.ps1').read_text()
         self.assertIn('DistributionPackageBuilder.exe', builder)
         self.assertIn('dbp_launcher.py', builder)
         self.assertNotIn('gpb_launcher.py', builder)
-        self.assertTrue((root/'Build-DistributionBuilderPilotEXE.ps1').is_file())
+        self.assertTrue((root/'scripts'/'release_prep'/'dbp_launcher.py').is_file())
         self.assertFalse((root/'gpb'/'cli.py').exists())
     @unittest.skipUnless(os.name == 'nt', 'Windows launcher acceptance')
     def test_windows_launcher_outside_checkout(self):
         root = Path(__file__).resolve().parents[1]
-        argv = ['cmd.exe', '/d', '/c', str(root/'Start-DistributionPackageBuilder.cmd')]
+        launchers = [
+            ['powershell.exe', '-NoProfile', '-File', str(root/'DistributionPackageBuilder.ps1')],
+            ['cmd.exe', '/d', '/c', str(root/'Start-DistributionPackageBuilder.cmd')],
+        ]
         with tempfile.TemporaryDirectory(prefix='DPB launcher ') as folder:
-            doctor = subprocess.run([*argv, 'doctor'], cwd=folder, capture_output=True,
-                                    text=True, timeout=40, check=True)
-            self.assertEqual(json.loads(doctor.stdout)['version'], VERSION)
-            failed = subprocess.run([*argv, '--not-a-dpb-option'], cwd=folder, capture_output=True,
-                                    text=True, timeout=40)
-            self.assertNotEqual(failed.returncode, 0)
+            for argv in launchers:
+                with self.subTest(launcher=argv[0]):
+                    doctor = subprocess.run([*argv, 'doctor'], cwd=folder, capture_output=True,
+                                            text=True, timeout=40, check=True)
+                    self.assertEqual(json.loads(doctor.stdout)['version'], VERSION)
+                    failed = subprocess.run([*argv, '--not-a-dpb-option'], cwd=folder, capture_output=True,
+                                            text=True, timeout=40)
+                    self.assertEqual(failed.returncode, 2, failed.stderr)
+            menu = subprocess.run(launchers[0], cwd=folder, input='0\n', capture_output=True,
+                                  text=True, timeout=40, check=True)
+            self.assertIn('Distribution Package Builder', menu.stdout)
+            self.assertIn('25. Distribution Center', menu.stdout)
 
 if __name__=='__main__':unittest.main()

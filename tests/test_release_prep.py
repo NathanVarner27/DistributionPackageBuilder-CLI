@@ -25,6 +25,17 @@ assets = load("release_assets")
 
 
 class BuildRepositoryTests(unittest.TestCase):
+    def test_release_entry_supports_current_and_historical_layouts(self):
+        release = load("Prepare-DistributionPackageBuilderRelease")
+        current = SCRIPTS.parents[1]
+        self.assertEqual(release.source_entry(current), "scripts/release_prep/dbp_launcher.py")
+        with tempfile.TemporaryDirectory() as path:
+            root = Path(path)
+            with self.assertRaisesRegex(ValueError, "entry point is missing"):
+                release.source_entry(root)
+            (root / "dbp_launcher.py").touch()
+            self.assertEqual(release.source_entry(root), "dbp_launcher.py")
+
     def test_build_ci_is_bound_to_the_new_repo_and_exact_commit(self):
         release = load("Prepare-DistributionPackageBuilderRelease")
         repo = {"id": release.REPOSITORY_ID, "full_name": release.SLUG}
