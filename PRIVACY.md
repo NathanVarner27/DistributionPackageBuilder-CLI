@@ -1,0 +1,29 @@
+# Distribution Package Builder Privacy Policy
+
+**Publisher:** Nathan Varner (NathanVarner27)  
+**Last updated:** December 8, 2026  
+**Scope:** Distribution Package Builder (DPB) v0.4.5, including the Windows Microsoft Store build.
+
+### What DPB accesses and stores locally
+
+DPB reads the project folders, repositories, and files you select to inspect, package, and verify software. Those files can contain personal information, such as names, email addresses, or usernames in file paths. DPB saves settings, recently selected repository paths, and Distribution Center records on your device. These records can include release metadata, links, attached file paths, and review notes. Reports, logs, and packages you create are saved locally and can contain project details.
+
+DPB does not require a DPB account. Opening or inspecting a local project does not by itself upload its contents.
+
+### When information leaves your device
+
+- **Online checks and downloads.** When you run an online check or request a download, DPB or the tool it invokes contacts the relevant service. The service can receive your IP address and request details such as a repository name, package identifier, version, or URL. The service handles that information under its own privacy policy.
+- **Uploads and publishing.** If you approve an upload or publishing action, the selected provider, such as GitHub or npm, receives the files and release information you submit. These workflows may use credentials already configured in your provider tools. Review packages and metadata before sharing them; a public upload can expose any personal information they contain.
+- **Optional integrations.** DPB does not bundle an AI model. Its AI request export creates a local file containing repository metadata, which can include names and paths, rather than source code. If you separately authorize an external adapter, it runs under your user permissions and can handle that data according to its own configuration. If NDlog is available and recording, DPB can pass it basic session events and app version information. DPB’s event messages do not include repository paths, command arguments, or command output.
+
+### Your choices and access
+
+You can use local preparation and verification without running online checks, uploading files, or invoking an external AI adapter. You can review, copy, or remove local settings and Distribution Center records from your Windows user profile and delete exports from the folders where you saved them. Use the relevant provider’s controls to manage information you uploaded, or NDlog’s controls to manage its records.
+
+Local records are kept in your Windows user profile or chosen output folders and are subject to their file permissions. DPB does not separately encrypt those files. Only share exports and packages after checking them for private information.
+
+### Privacy questions and support
+
+Email **nvarner05@gmail.com** to ask about this policy or to request access to, correction of, or deletion of information you sent directly to the publisher. If you email for support, your email address and anything you send are used to respond to and resolve your request. Please don’t include passwords, access tokens, private source code, or personal information that isn’t needed to answer your question.
+
+This policy will be updated if DPB’s data practices change.
