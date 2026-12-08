@@ -102,11 +102,19 @@ class InventoryTests(unittest.TestCase):
             extract=contents.__getitem__,
         )
         with patch.object(probe, "CArchiveReader", return_value=fake):
-            self.assertEqual(set(probe.inventory('example.exe', b'reviewed')), {'python314.dll'})
-            self.assertIn(assets.NOTICE_BUNDLE.lower(), probe.inventory('example.exe'))
-            with self.assertRaisesRegex(ValueError, 'do not match'):
-                probe.inventory('example.exe', b'changed!')
-            del fake.toc[assets.NOTICE_BUNDLE.lower()]
+            notice = assets.NOTICE_BUNDLE.lower()
+            for kind in ('b', 'x'):
+                with self.subTest(kind=kind):
+                    fake.toc[notice] = (0, 0, len(b'reviewed'), 0, kind)
+                    self.assertEqual(set(probe.inventory('example.exe', b'reviewed')), {'python314.dll'})
+                    self.assertIn(notice, probe.inventory('example.exe'))
+                    with self.assertRaisesRegex(ValueError, 'do not match'):
+                        probe.inventory('example.exe', b'changed!')
+            for size, kind in ((len(b'reviewed'), 's'), (1, 'b'), (1, 'x')):
+                with self.subTest(size=size, kind=kind), self.assertRaisesRegex(ValueError, 'do not match'):
+                    fake.toc[notice] = (0, 0, size, 0, kind)
+                    probe.inventory('example.exe', b'reviewed')
+            del fake.toc[notice]
             with self.assertRaisesRegex(ValueError, 'not found'):
                 probe.inventory('example.exe', b'reviewed')
 

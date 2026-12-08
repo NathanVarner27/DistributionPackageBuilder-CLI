@@ -38,7 +38,10 @@ def inventory(path, notice_bytes=None):
         key = name.replace(chr(92), '/').casefold()
         suffix = PurePosixPath(key).suffix
         if key == 'dpb-release-licenses.txt' and notice_bytes is not None:
-            if found_notices or kind != 'x' or size != len(notice_bytes) or archive.extract(name) != notice_bytes:
+            # The reviewed Windows build labels this data file 'b'; other builds
+            # use 'x'. Both must match the approved size and bytes exactly.
+            if (found_notices or kind not in ('b', 'x') or size != len(notice_bytes)
+                    or archive.extract(name) != notice_bytes):
                 raise ValueError('Embedded release licenses do not match the approved texts.')
             found_notices = True
             continue
