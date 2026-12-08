@@ -6,7 +6,9 @@ repository inspection, packaging, and reviewed release operations.
 
 ## Download
 
-[**Download v0.4.4 from GitHub Releases**](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.4).
+[**Download the v0.4.4 Windows x64 portable ZIP**](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.4/DistributionPackageBuilder-v0.4.4-Windows-x64-Portable.zip).
+
+[GitHub Release](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.4) lists the standalone EXE, source ZIP, and checksums.
 
 - **Windows x64:** Start with the portable ZIP. It includes the EXE, quick-start
   instructions, and license notices. The standalone EXE is also available.
@@ -30,7 +32,7 @@ notices. The release checks do not replace a clean-machine installation test.
   operations. Publication requires explicit approval.
 
 Support for preparing a package does not mean DPB itself is listed in that channel.
-GitHub Releases is the verified public download channel for v0.4.4.
+The GitHub Release is the primary download. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli) mirrors the same four files as an OCI bundle, not a runnable container.
 
 ## Run from source
 
@@ -47,8 +49,7 @@ Linux is supported from source but not fully tested. CI runs selected Linux
 compatibility and release-guard checks. Windows packaging and launchers require Windows.
 Optional integrations, including NDlog, may be unavailable in bundled runtimes.
 
-Previously named Distribution Builder Pilot and GitHub Package Builder, the tool
-keeps the `dbp` and `gpb` commands for compatibility.
+Use `dbp` for new scripts. The legacy `gpb` command and Python import remain compatibility aliases; they are not separate products.
 
 ## Documentation
 

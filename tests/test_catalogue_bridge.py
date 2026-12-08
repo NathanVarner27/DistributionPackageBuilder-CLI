@@ -132,7 +132,7 @@ class CatalogueBrokerTests(unittest.TestCase):
 
     def test_windows_acceptance_uses_literal_blocked_marker(self):
         script = (Path(__file__).resolve().parent.parent
-                  / "scripts" / "Test-GPB-Catalogue-Handoff-Windows.ps1").read_text(
+                  / "scripts" / "Test-DPB-Catalogue-Handoff-Windows.ps1").read_text(
                       encoding="utf-8-sig")
         # A double-escaped PowerShell regex matched innocent paths including
         # An ordinary path and incorrectly failed after an actual verified receipt.

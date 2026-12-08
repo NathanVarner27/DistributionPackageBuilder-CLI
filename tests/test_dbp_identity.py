@@ -1,5 +1,5 @@
 """DBP identity, legacy aliases, settings migration, and launch-file tests."""
-import os, tempfile, unittest, json
+import os, tempfile, unittest, json, subprocess
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
@@ -52,8 +52,26 @@ class DBPIdentityTests(unittest.TestCase):
     def test_files(self):
         root=Path(__file__).resolve().parents[1]
         self.assertTrue((root/'dbp'/'cli.py').is_file())
-        self.assertTrue((root/'Run-DistributionBuilderPilot.ps1').is_file())
-        self.assertTrue((root/'Start-DistributionBuilderPilot.cmd').is_file())
+        launcher = root/'Start-DistributionPackageBuilder.cmd'
+        self.assertIn('-m dbp', launcher.read_text())
+        self.assertNotIn('Start-DistributionBuilderPilot.cmd', launcher.read_text())
+        self.assertTrue((root/'RELEASE_NOTES-v0.4.4.md').is_file())
+        builder = (root/'Build-WindowsEXE.ps1').read_text()
+        self.assertIn('DistributionPackageBuilder.exe', builder)
+        self.assertIn('dbp_launcher.py', builder)
+        self.assertNotIn('gpb_launcher.py', builder)
         self.assertTrue((root/'Build-DistributionBuilderPilotEXE.ps1').is_file())
         self.assertFalse((root/'gpb'/'cli.py').exists())
+    @unittest.skipUnless(os.name == 'nt', 'Windows launcher acceptance')
+    def test_windows_launcher_outside_checkout(self):
+        root = Path(__file__).resolve().parents[1]
+        argv = ['cmd.exe', '/d', '/c', str(root/'Start-DistributionPackageBuilder.cmd')]
+        with tempfile.TemporaryDirectory(prefix='DPB launcher ') as folder:
+            doctor = subprocess.run([*argv, 'doctor'], cwd=folder, capture_output=True,
+                                    text=True, timeout=40, check=True)
+            self.assertEqual(json.loads(doctor.stdout)['version'], VERSION)
+            failed = subprocess.run([*argv, '--not-a-dpb-option'], cwd=folder, capture_output=True,
+                                    text=True, timeout=40)
+            self.assertNotEqual(failed.returncode, 0)
+
 if __name__=='__main__':unittest.main()

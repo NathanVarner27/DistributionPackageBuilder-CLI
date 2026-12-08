@@ -10,11 +10,11 @@ if ($python -eq 'py') {
 if ($LASTEXITCODE -ne 0) {
     throw 'PyInstaller is not installed. No package was installed automatically. Install it in a dedicated Python virtual environment before building.'
 }
-if (Test-Path -LiteralPath '.\dist\GitHubPackageBuilder.exe') {
-    throw 'An existing dist\GitHubPackageBuilder.exe was found. Move or review it before rebuilding; overwrite is disabled.'
+if (Test-Path -LiteralPath '.\dist\DistributionPackageBuilder.exe') {
+    throw 'An existing dist\DistributionPackageBuilder.exe was found. Move or review it before rebuilding; overwrite is disabled.'
 }
-$arguments = @('-m', 'PyInstaller', '--onefile', '--name', 'GitHubPackageBuilder', 'gpb_launcher.py')
+$arguments = @('-m', 'PyInstaller', '--onefile', '--name', 'DistributionPackageBuilder', 'dbp_launcher.py')
 if ($python -eq 'py') { & py -3 @arguments } else { & python @arguments }
 if ($LASTEXITCODE -ne 0) { throw 'Windows executable build failed.' }
-Write-Host 'Built: dist\GitHubPackageBuilder.exe'
+Write-Host 'Built: dist\DistributionPackageBuilder.exe'
 Write-Host 'Run verification and security checks before distribution.'
