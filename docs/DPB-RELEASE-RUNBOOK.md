@@ -147,7 +147,12 @@ pull request, tag or release, and it checks the exact tag commit, four files,
 and OCI manifest digest before upload. It neither rebuilds the release nor
 uses the older ZIP/EXE/MSIX publishing route.
 
-An existing or ambiguous GHCR tag stops the workflow. After a confirmed upload,
+DPB reads both owner package inventories before dispatch. If no package exists,
+the workflow can copy the verified manifest by digest without assigning a tag.
+Before assigning the version, it must read that exact digest and obtain an
+authenticated tag inventory showing the version is unused. An existing version
+or an unreadable final inventory stops the workflow. Do not rerun while a tag
+or an untagged upload may need investigation. After a confirmed upload,
 GitHub Actions verifies the tag and the four files through authenticated
 readback. Do not rerun after an uncertain upload: inspect the package first.
 The workflow does not change package visibility. To confirm public distribution

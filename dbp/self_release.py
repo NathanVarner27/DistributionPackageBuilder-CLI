@@ -178,6 +178,25 @@ GHCR_REPO = 'NathanVarner27/DistributionPackageBuilder-CLI'
 GHCR_V044_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
 
 
+def ghcr_owner_inventory(gh):
+    """Read own public and private package lists without displaying other names."""
+    login = subprocess.run([gh, 'api', '--hostname', 'github.com', 'user', '--jq', '.login'],
+                           capture_output=True, text=True, timeout=30)
+    require(login.returncode == 0 and login.stdout.strip() == 'NathanVarner27',
+            'Use the owning GitHub account for the package inventory check.')
+    name = 'distributionpackagebuilder-cli'
+    found = False
+    for visibility in ('private', 'public'):
+        result = subprocess.run([
+            gh, 'api', '--hostname', 'github.com', '--paginate',
+            f'user/packages?package_type=container&visibility={visibility}&per_page=100',
+            '--jq', '.[].name',
+        ], capture_output=True, text=True, timeout=45)
+        require(result.returncode == 0, 'Owner package inventory could not be checked. Nothing dispatched.')
+        found = found or name in (line.strip().casefold() for line in result.stdout.splitlines())
+    return 'existing-package' if found else 'first-package-verified-absent'
+
+
 def github_packages_release(version):
     """Queue the one reviewed v0.4.4 workflow; never pass a personal token."""
     if version != '0.4.4':
@@ -185,7 +204,8 @@ def github_packages_release(version):
         return
     print('GitHub Packages file bundle: '+GHCR_V044_APPROVAL.removeprefix('UPLOAD '))
     print('Uses the four existing public GitHub Release files. No rebuild or MSIX.')
-    print('This can upload one versioned tag. It does not change package visibility.')
+    print('An absent package may be staged by its exact digest before creating the version tag.')
+    print('This does not change package visibility.')
     if ask('Type '+GHCR_V044_APPROVAL+' to dispatch (Enter cancels): ') != GHCR_V044_APPROVAL:
         print('Cancelled. No GitHub request was made.')
         return
@@ -200,9 +220,11 @@ def github_packages_release(version):
                 and info.get('full_name') == GHCR_REPO and info.get('default_branch') == 'main'
                 and info.get('visibility') == 'public',
                 'Unexpected GitHub Packages destination. Nothing dispatched.')
+        inventory = ghcr_owner_inventory(gh)
         result = subprocess.run([
             gh, 'workflow', 'run', 'dpb-v044-ghcr.yml', '--repo', 'github.com/'+GHCR_REPO,
             '--ref', 'main', '-f', 'approval='+GHCR_V044_APPROVAL,
+            '-f', 'owner_inventory='+inventory,
         ], timeout=30)
     except (json.JSONDecodeError, OSError, subprocess.TimeoutExpired) as err:
         raise CenterError('Could not confirm GitHub Actions dispatch. Check Actions before retrying.') from err

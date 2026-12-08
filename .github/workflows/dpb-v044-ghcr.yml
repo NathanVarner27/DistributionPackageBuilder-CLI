@@ -7,6 +7,13 @@ on:
         description: 'Type UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
         required: true
         type: string
+      owner_inventory:
+        description: 'Owner-side package inventory result (sent by DPB)'
+        required: true
+        type: choice
+        options:
+          - existing-package
+          - first-package-verified-absent
 
 concurrency:
   group: dpb-v044-ghcr
@@ -20,7 +27,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.actor == 'NathanVarner27' &&
       github.triggering_actor == 'NathanVarner27' &&
-      inputs.approval == 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
+      inputs.approval == 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4' &&
+      (inputs.owner_inventory == 'existing-package' || inputs.owner_inventory == 'first-package-verified-absent')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
@@ -102,6 +110,7 @@ jobs:
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER_INVENTORY: ${{ inputs.owner_inventory }}
         run: |
           set -euo pipefail
           umask 077
@@ -111,17 +120,48 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | "$oras" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin --registry-config "$auth"
           unset GHCR_TOKEN
           ref="$PACKAGE:$VERSION"
-          if "$oras" resolve --registry-config "$auth" "$ref" >"$DPB_STAGE/tag.out" 2>"$DPB_STAGE/tag.err"; then
-            echo 'STOP: GHCR tag already exists; no overwrite.' >&2
+          tags="$DPB_STAGE/tags.txt"
+          read_tags() {
+            "$oras" repo tags --registry-config "$auth" "$PACKAGE" >"$tags" 2>"$DPB_STAGE/tags.err"
+          }
+          require_fresh_tag() {
+            if grep -Ev '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$' "$tags" >/dev/null; then
+              echo 'STOP: Tag inventory was not in the expected format.' >&2
+              exit 1
+            fi
+            if grep -Fxq -- "$VERSION" "$tags"; then
+              echo 'STOP: GHCR tag already exists; no overwrite.' >&2
+              exit 1
+            fi
+          }
+
+          if read_tags; then
+            require_fresh_tag
+          elif [[ "$OWNER_INVENTORY" != first-package-verified-absent ]] ||
+               ! grep -Eiq 'unauthorized|denied|forbidden|name unknown|manifest unknown|not found|404' "$DPB_STAGE/tags.err"; then
+            echo 'STOP: Could not read GHCR tags; no upload attempted.' >&2
             exit 1
+          else
+            echo 'Owner inventory found no package. Bootstrapping only the reviewed untagged digest.'
           fi
-          if grep -Eiq 'unauthorized|denied|forbidden|timeout' "$DPB_STAGE/tag.err" ||
-             ! grep -Eiq 'manifest unknown|name unknown' "$DPB_STAGE/tag.err"; then
-            echo 'STOP: Could not prove tag absence. No upload attempted.' >&2
-            exit 1
-          fi
+
+          # An explicit digest can only name these exact bytes; this does not set a tag.
           "$oras" cp --from-oci-layout --to-registry-config "$auth" \
-            "$DPB_STAGE/layout:$VERSION" "$ref"
+            "$DPB_STAGE/layout:$VERSION" "$PACKAGE@$OCI_DIGEST"
+          for delay in 0 2 4 8; do
+            if (( delay )); then sleep "$delay"; fi
+            if staged=$("$oras" resolve --registry-config "$auth" "$PACKAGE@$OCI_DIGEST") &&
+               [[ "$staged" == "$OCI_DIGEST" ]] && read_tags; then
+              ready=yes
+              break
+            fi
+          done
+          if [[ "${ready:-no}" != yes ]]; then
+            echo 'STOP: Untagged digest may be staged, but tag inventory is unverified. No version tag was set.' >&2
+            exit 1
+          fi
+          require_fresh_tag
+          "$oras" tag --registry-config "$auth" "$PACKAGE@$OCI_DIGEST" "$VERSION"
           if ! actual=$("$oras" resolve --registry-config "$auth" "$ref"); then
             echo 'Upload may have succeeded. Investigate the existing tag; do not rerun blindly.' >&2
             exit 1

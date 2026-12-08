@@ -24,14 +24,17 @@ class PackagesDispatchTests(unittest.TestCase):
         with patch.object(self_release, 'ask', return_value=args), \
                 patch.object(self_release.shutil, 'which', return_value='gh'), \
                 patch.object(self_release.subprocess, 'run', side_effect=[
-                    result, subprocess.CompletedProcess([], 0),
+                    result, subprocess.CompletedProcess([], 0, stdout='NathanVarner27\n'),
+                    subprocess.CompletedProcess([], 0, stdout='another-package\n'),
+                    subprocess.CompletedProcess([], 0, stdout=''), subprocess.CompletedProcess([], 0),
                 ]) as run:
             self_release.github_packages_release('0.4.4')
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 5)
         self.assertEqual(run.call_args.args[0], [
             'gh', 'workflow', 'run', 'dpb-v044-ghcr.yml', '--repo',
             'github.com/NathanVarner27/DistributionPackageBuilder-CLI',
             '--ref', 'main', '-f', 'approval=' + args,
+            '-f', 'owner_inventory=first-package-verified-absent',
         ])
 
     def test_wrong_repo_stops_before_dispatch(self):
@@ -42,3 +45,22 @@ class PackagesDispatchTests(unittest.TestCase):
             with self.assertRaisesRegex(self_release.CenterError, 'destination'):
                 self_release.github_packages_release('0.4.4')
         run.assert_called_once()
+
+
+    def test_owner_inventory_reports_existing_only_after_both_lists(self):
+        with patch.object(self_release.subprocess, 'run', side_effect=[
+                subprocess.CompletedProcess([], 0, stdout='NathanVarner27\n'),
+                subprocess.CompletedProcess([], 0, stdout='distributionpackagebuilder-cli\n'),
+                subprocess.CompletedProcess([], 0, stdout=''),
+        ]) as run:
+            self.assertEqual(self_release.ghcr_owner_inventory('gh'), 'existing-package')
+        self.assertEqual(run.call_count, 3)
+
+    def test_unreadable_owner_inventory_is_not_absence(self):
+        with patch.object(self_release.subprocess, 'run', side_effect=[
+                subprocess.CompletedProcess([], 0, stdout='NathanVarner27\n'),
+                subprocess.CompletedProcess([], 0, stdout=''),
+                subprocess.CompletedProcess([], 1, stdout=''),
+        ]):
+            with self.assertRaisesRegex(self_release.CenterError, 'inventory'):
+                self_release.ghcr_owner_inventory('gh')
