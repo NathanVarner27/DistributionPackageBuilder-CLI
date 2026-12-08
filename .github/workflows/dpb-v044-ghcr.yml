@@ -1,0 +1,137 @@
+name: DPB v0.4.4 GitHub Packages (manual upload)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approval:
+        description: 'Type UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
+        required: true
+        type: string
+
+concurrency:
+  group: dpb-v044-ghcr
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: >-
+      github.repository == 'NathanVarner27/DistributionPackageBuilder-CLI' &&
+      github.repository_id == '1486676457' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'NathanVarner27' &&
+      github.triggering_actor == 'NathanVarner27' &&
+      inputs.approval == 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PACKAGE: ghcr.io/nathanvarner27/distributionpackagebuilder-cli
+      VERSION: '0.4.4'
+      SOURCE_SHA: 06b70d4b4daaeec3873d8eadf2a649b70ec92083
+      OCI_DIGEST: sha256:bf21e4dd9eb5612c44b045af869a82aa861606825082d95895f8a406b02af386
+    steps:
+      - name: Verify and stage the already published Windows release
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/dpb-ghcr-XXXXXXXX")
+          printf 'DPB_STAGE=%s\n' "$work" >> "$GITHUB_ENV"
+          mkdir "$work/assets" "$work/tools"
+          repo='https://github.com/NathanVarner27/DistributionPackageBuilder-CLI'
+          api='https://api.github.com/repos/NathanVarner27/DistributionPackageBuilder-CLI'
+          tag="v$VERSION"
+          get() { curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "$@"; }
+          get "$api/git/ref/tags/$tag" > "$work/tag.json"
+          jq -e --arg sha "$SOURCE_SHA" '.object.type == "commit" and .object.sha == $sha' "$work/tag.json" >/dev/null
+          get "$api/releases/tags/$tag" > "$work/release.json"
+          jq -e --arg tag "$tag" --arg sha "$SOURCE_SHA" \
+            '.tag_name == $tag and .target_commitish == $sha and .draft == false and .prerelease == false and (.assets | length) == 4' \
+            "$work/release.json" >/dev/null
+
+          cat > "$work/expected.txt" <<'SUMS'
+          9f2be78a599403b900c9821dc9234f8c626a2d69abe4071e4bc32a906466c673  Distribution-Package-Builder-v0.4.4-Windows-x64.exe
+          80d3cecbd25638294c864d8853b4daf6d0542772a18bd0f521d9e3a9450572a0  DistributionPackageBuilder-v0.4.4-Source.zip
+          6e8f8375edc9104afd5f0392273b504fc012455690bbc0508cfa7bd62c8b532d  DistributionPackageBuilder-v0.4.4-Windows-x64-Portable.zip
+          9104557125c51d2eb8b0b56b2e1cbb3764cc1c1f24606c485e53de750141575a  SHA256SUMS.txt
+          SUMS
+          while read -r hash file; do
+            url="$repo/releases/download/$tag/$file"
+            jq -e --arg name "$file" --arg digest "sha256:$hash" --arg url "$url" \
+              '[.assets[] | select(.name == $name and .digest == $digest and .browser_download_url == $url and .state == "uploaded")] | length == 1' \
+              "$work/release.json" >/dev/null
+            get "$url" -o "$work/assets/$file"
+          done < "$work/expected.txt"
+          (
+            cd "$work/assets"
+            sha256sum --check "$work/expected.txt"
+          )
+
+          get 'https://github.com/oras-project/oras/releases/download/v1.3.4/oras_1.3.4_linux_amd64.tar.gz' \
+            -o "$work/tools/oras.tar.gz"
+          printf 'f27adb935022d94df8dc77719c322dda592c78a0d57a6f7dcdd8d900b248c454  %s\n' "$work/tools/oras.tar.gz" | sha256sum --check -
+          tar -xzf "$work/tools/oras.tar.gz" -C "$work/tools" oras
+          oras="$work/tools/oras"
+          (
+            cd "$work/assets"
+            "$oras" push --oci-layout "$work/layout:$VERSION" --no-tty \
+              --artifact-type application/vnd.dbp.windows-distribution.v1 \
+              --annotation "org.opencontainers.image.version=$VERSION" \
+              --annotation "org.opencontainers.image.source=$repo" \
+              --annotation "org.opencontainers.image.revision=$SOURCE_SHA" \
+              --annotation "org.opencontainers.image.url=$repo/releases/tag/$tag" \
+              --annotation 'org.opencontainers.image.description=Distribution Package Builder Windows x64 portable release and source; unsigned file package, not a runnable container' \
+              --annotation org.opencontainers.image.created=2026-12-08T04:33:00Z \
+              Distribution-Package-Builder-v0.4.4-Windows-x64.exe:application/octet-stream \
+              DistributionPackageBuilder-v0.4.4-Source.zip:application/zip \
+              DistributionPackageBuilder-v0.4.4-Windows-x64-Portable.zip:application/zip \
+              SHA256SUMS.txt:text/plain
+          )
+          manifest=$("$oras" manifest fetch --descriptor --oci-layout "$work/layout:$VERSION" | jq -er '.digest')
+          test "$manifest" = "$OCI_DIGEST"
+          "$oras" pull --oci-layout "$work/layout:$VERSION" --output "$work/local-readback" --no-tty
+          (
+            cd "$work/local-readback"
+            test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 4
+            sha256sum --check "$work/expected.txt"
+          )
+          printf 'Verified staged OCI manifest: %s\n' "$manifest"
+
+      - name: Upload one new GHCR tag and verify authenticated readback
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          oras="$DPB_STAGE/tools/oras"
+          auth="$DPB_STAGE/registry-auth.json"
+          trap 'rm -f -- "$auth"' EXIT
+          printf '%s' "$GHCR_TOKEN" | "$oras" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin --registry-config "$auth"
+          unset GHCR_TOKEN
+          ref="$PACKAGE:$VERSION"
+          if "$oras" resolve --registry-config "$auth" "$ref" >"$DPB_STAGE/tag.out" 2>"$DPB_STAGE/tag.err"; then
+            echo 'STOP: GHCR tag already exists; no overwrite.' >&2
+            exit 1
+          fi
+          if grep -Eiq 'unauthorized|denied|forbidden|timeout' "$DPB_STAGE/tag.err" ||
+             ! grep -Eiq 'manifest unknown|name unknown' "$DPB_STAGE/tag.err"; then
+            echo 'STOP: Could not prove tag absence. No upload attempted.' >&2
+            exit 1
+          fi
+          "$oras" cp --from-oci-layout --to-registry-config "$auth" \
+            "$DPB_STAGE/layout:$VERSION" "$ref"
+          if ! actual=$("$oras" resolve --registry-config "$auth" "$ref"); then
+            echo 'Upload may have succeeded. Investigate the existing tag; do not rerun blindly.' >&2
+            exit 1
+          fi
+          test "$actual" = "$OCI_DIGEST"
+          "$oras" pull --registry-config "$auth" "$PACKAGE@$actual" --output "$DPB_STAGE/remote-readback" --no-tty
+          (
+            cd "$DPB_STAGE/remote-readback"
+            test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 4
+            sha256sum --check "$DPB_STAGE/expected.txt"
+          )
+          printf 'PASS: %s resolved to %s; authenticated readback verified all four files.\n' "$ref" "$actual"
+          printf '%s\n' 'Package visibility was not changed or verified.'

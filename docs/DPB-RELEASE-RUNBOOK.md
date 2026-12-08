@@ -133,3 +133,24 @@ paste the full path to
 with `%LOCALAPPDATA%` expanded. Keep the shortcut pointed at that CMD file,
 not at a versioned EXE or at the updater. Leave intentionally pinned testing
 shortcuts alone.
+
+## 6. GitHub Packages: v0.4.4 file bundle
+
+In the DPB 0.4.4 profile, save the GitHub Container Registry channel with
+identifier `nathanvarner27/distributionpackagebuilder-cli` and version `0.4.4`
+(no `v`). From reviewed source containing this workflow, open Distribution
+Center → **22 → 5**. Review the destination before typing
+`UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4`.
+This queues an owner-only GitHub Actions workflow on `main`; it uses GitHub's
+workflow token, not a personal token. The workflow is not triggered by a push,
+pull request, tag or release, and it checks the exact tag commit, four files,
+and OCI manifest digest before upload. It neither rebuilds the release nor
+uses the older ZIP/EXE/MSIX publishing route.
+
+An existing or ambiguous GHCR tag stops the workflow. After a confirmed upload,
+GitHub Actions verifies the tag and the four files through authenticated
+readback. Do not rerun after an uncertain upload: inspect the package first.
+The workflow does not change package visibility. To confirm public distribution
+separately, check GitHub package settings and verify anonymous digest and file
+readback before reporting it public in Distribution Center. The OCI artifact
+holds files and is not a runnable container or a Microsoft Store submission.

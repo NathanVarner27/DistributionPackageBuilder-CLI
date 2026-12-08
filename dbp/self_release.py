@@ -1,4 +1,5 @@
 """Launch DPB release tools from the trusted source menu."""
+import json
 from pathlib import Path
 import platform
 import re
@@ -172,3 +173,38 @@ def github_draft_release(version):
         if '--create-draft' in flags:
             raise CenterError('GitHub draft operation stopped. If you approved an upload, inspect GitHub before retrying.')
         raise CenterError('GitHub draft preview stopped. Nothing was uploaded.')
+
+GHCR_REPO = 'NathanVarner27/DistributionPackageBuilder-CLI'
+GHCR_V044_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
+
+
+def github_packages_release(version):
+    """Queue the one reviewed v0.4.4 workflow; never pass a personal token."""
+    if version != '0.4.4':
+        print('This GitHub Packages workflow is pinned to the reviewed DPB v0.4.4 release.')
+        return
+    print('GitHub Packages file bundle: '+GHCR_V044_APPROVAL.removeprefix('UPLOAD '))
+    print('Uses the four existing public GitHub Release files. No rebuild or MSIX.')
+    print('This can upload one versioned tag. It does not change package visibility.')
+    if ask('Type '+GHCR_V044_APPROVAL+' to dispatch (Enter cancels): ') != GHCR_V044_APPROVAL:
+        print('Cancelled. No GitHub request was made.')
+        return
+    gh = shutil.which('gh')
+    require(gh, 'GitHub CLI must already be available and signed in.')
+    try:
+        check = subprocess.run([gh, 'api', '--hostname', 'github.com', 'repos/'+GHCR_REPO],
+                               capture_output=True, text=True, timeout=30)
+        require(check.returncode == 0, 'Could not confirm the GitHub Packages destination.')
+        info = json.loads(check.stdout)
+        require(isinstance(info, dict) and info.get('id') == 1486676457
+                and info.get('full_name') == GHCR_REPO and info.get('default_branch') == 'main'
+                and info.get('visibility') == 'public',
+                'Unexpected GitHub Packages destination. Nothing dispatched.')
+        result = subprocess.run([
+            gh, 'workflow', 'run', 'dpb-v044-ghcr.yml', '--repo', 'github.com/'+GHCR_REPO,
+            '--ref', 'main', '-f', 'approval='+GHCR_V044_APPROVAL,
+        ], timeout=30)
+    except (json.JSONDecodeError, OSError, subprocess.TimeoutExpired) as err:
+        raise CenterError('Could not confirm GitHub Actions dispatch. Check Actions before retrying.') from err
+    require(result.returncode == 0, 'Dispatch not confirmed. Check Actions before retrying.')
+    print('Package workflow queued. Check Actions for upload and digest readback; it is not yet verified.')

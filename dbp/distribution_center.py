@@ -984,11 +984,13 @@ def dpb_self_release_menu(profile):
         choice=choose([('plan','Preview or set up the six distribution channels'),
                        ('build','Build and verify a local Windows release candidate'),
                        ('assets','Review the exact release files before a GitHub draft'),
-                       ('draft','Preview or create an unpublished GitHub draft')])
+                       ('draft','Preview or create an unpublished GitHub draft'),
+                       ('ghcr','Upload the reviewed v0.4.4 files to GitHub Packages')])
         if choice is None:return None
         if choice=='plan':return dpb_release_path(profile)
-        from .self_release import build_local_release, github_draft_release, review_local_release
-        action={'build':build_local_release,'assets':review_local_release,'draft':github_draft_release}[choice]
+        from .self_release import (build_local_release, github_draft_release,
+                                   github_packages_release, review_local_release)
+        action={'build':build_local_release,'assets':review_local_release,'draft':github_draft_release,'ghcr':github_packages_release}[choice]
         action(profile['meta']['version'])
 
 
