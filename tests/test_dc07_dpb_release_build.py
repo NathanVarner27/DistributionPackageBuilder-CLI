@@ -55,7 +55,7 @@ class DPBReleaseBuildTests(unittest.TestCase):
             launch.assert_not_called()
             build.build_local_release('0.4.3')
         launch.assert_called_once_with(dict.fromkeys(build.WORKER_FILES, b'# pinned worker\n'),
-                                       self.repo.resolve(), self.commit, self.baseline, self.output.resolve())
+                                       self.repo.resolve(), self.commit, self.baseline.resolve(), self.output.resolve())
 
     def test_worker_invocation_is_local_and_does_not_request_publication(self):
         files = dict.fromkeys(build.WORKER_FILES, b'# pinned worker\n')

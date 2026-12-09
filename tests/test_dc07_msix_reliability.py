@@ -91,7 +91,7 @@ class MSIXReliability(unittest.TestCase):
         report = json.loads((package.parent / 'MSIX-Verification.json').read_text())
         self.assertEqual(report['staged_members_verified'], 2)
         self.assertFalse(report['signature_entry_present'])
-        self.assertIn(str(package), output.getvalue())
+        self.assertIn(str(package.resolve()), output.getvalue())
         self.assertIn(report['package_sha256'], output.getvalue())
         self.assertEqual(msix_store.inspect(package, report['package_sha256'])['expected_hash_status'], 'MATCH')
 

@@ -97,3 +97,4 @@ class WindowsMSIXEntrypoint(unittest.TestCase):
             self.assertTrue(result["package_format_entries_present"])
             self.assertFalse(result["signature_entry_present"])
             self.assertIn("SHA-256: " + digest, completed.stdout)
+            print("DPB native Windows MSIX: signed SDK verified; unsigned package and 5 staged files matched.")
