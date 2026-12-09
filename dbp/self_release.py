@@ -70,6 +70,44 @@ def launch_worker(files, repo, commit, baseline, output):
     require(result.returncode == 0, 'Local release preparation stopped. Review the output. Nothing was uploaded.')
 
 
+def _enter_commit(git, repo, version, prompt, directory=WORKER_DIR, names=WORKER_FILES):
+    while True:
+        commit = ask(prompt)
+        if not commit:
+            return None
+        try:
+            return commit, checked_worker_files(git, repo, commit, version, directory, names)
+        except subprocess.TimeoutExpired as err:
+            raise CenterError('Git did not finish checking the release inputs.') from err
+        except (OSError, ValueError) as err:
+            why = str(err) if isinstance(err, ValueError) else 'Could not read the selected release tools.'
+            print(f'{why} Try again, or press Enter to go back.')
+
+
+def _enter_local_path(label, *, directory=False, outside=None):
+    while True:
+        try:
+            path = prompt_path(label, directory=directory)
+            if path is None:
+                return None
+            require(path.is_absolute(), 'Paste the full local path, including the drive on Windows.')
+            require(not str(path).startswith(('\\\\', '//')), 'Choose a local path, not a network share.')
+            if not directory:
+                require(path.suffix.lower() == '.zip', 'Choose a portable baseline ZIP file.')
+                regular(path)
+            resolved = path.resolve(strict=True)
+            require(not str(resolved).startswith(('\\\\', '//')), 'Choose a local path, not a network share.')
+            if directory:
+                require(resolved.is_dir(), 'Choose an existing folder, not a file.')
+                require(outside is None or not resolved.is_relative_to(outside),
+                        'Choose an existing output folder outside the source repository.')
+            return resolved
+        except (OSError, RuntimeError, ValueError) as err:
+            why = str(err) if isinstance(err, ValueError) else ('Choose an existing, accessible folder.'
+                                                                if directory else 'Choose an existing, accessible ZIP file.')
+            print(f'{why} Try again, or press Enter to go back.')
+
+
 def build_local_release(version):
     if not supported_build_python():
         print('Start DPB from its reviewed source checkout using CPython 3.14.10 x64 on Windows. '
@@ -80,24 +118,16 @@ def build_local_release(version):
     git = shutil.which('git.exe')
     require(git, 'Git must already be available.')
     print(f'DPB release source: {repo}')
-    commit = ask('Full tested main commit (Enter to go back): ')
-    if not commit:
+    selection = _enter_commit(git, repo, version, 'Full tested main commit (Enter to go back): ')
+    if selection is None:
         return
-    try:
-        files = checked_worker_files(git, repo, commit, version)
-    except subprocess.TimeoutExpired as err:
-        raise CenterError('Git did not finish checking the release inputs.') from err
-    baseline = prompt_path('Verified baseline portable ZIP')
+    commit, files = selection
+    baseline = _enter_local_path('Verified baseline portable ZIP')
     if baseline is None:
         return
-    output = prompt_path('Existing parent folder for local release candidates', directory=True)
+    output = _enter_local_path('Existing parent folder for local release candidates', directory=True, outside=repo)
     if output is None:
         return
-    require(baseline.is_absolute() and output.is_absolute(), 'Use full local paths.')
-    regular(baseline)
-    output = output.resolve(strict=True)
-    require(output.is_dir() and not output.is_relative_to(repo),
-            'Choose an existing output folder outside the source repository.')
     print(f'Local DPB {version} build from {commit}. CI verification contacts GitHub.')
     print('The worker asks separately before downloading pinned build tools. No upload or install.')
     if ask('Type VERIFY BUILD to start release preflight: ') != 'VERIFY BUILD':
@@ -106,7 +136,7 @@ def build_local_release(version):
     launch_worker(files, repo, commit, baseline, output)
 
 
-def _draft_worker_inputs(version, *, hosted=False):
+def _review_checkout():
     if getattr(sys, 'frozen', False) or sys.version_info < (3, 11):
         print('Open the reviewed DPB source checkout with Python 3.11 or newer for this release step.')
         return None
@@ -114,19 +144,23 @@ def _draft_worker_inputs(version, *, hosted=False):
     require((repo / '.git').exists(), 'Open the reviewed DPB Git checkout to review release assets.')
     git = shutil.which('git')
     require(git, 'Git must already be available.')
+    return repo, git
+
+
+def _draft_worker_inputs(version, *, hosted=False, checkout=None):
+    checkout = _review_checkout() if checkout is None else checkout
+    if checkout is None:
+        return None
+    repo, git = checkout
     prompt = ('Full tested main commit (Enter to go back): ' if hosted
               else 'Full local release source commit (Enter to go back): ')
-    commit = ask(prompt)
-    if not commit:
-        return
-    try:
-        files = checked_worker_files(git, repo, commit, version, DRAFT_DIR, (DRAFT_WORKER,))
-    except subprocess.TimeoutExpired as err:
-        raise CenterError('Git did not finish checking the release inputs.') from err
-    assets = prompt_path('ReleaseAssets folder to check', directory=True)
+    selection = _enter_commit(git, repo, version, prompt, DRAFT_DIR, (DRAFT_WORKER,))
+    if selection is None:
+        return None
+    commit, files = selection
+    assets = _enter_local_path('ReleaseAssets folder to check', directory=True)
     if assets is None:
-        return
-    require(assets.is_absolute() and assets.is_dir(), 'Choose an existing full local path to ReleaseAssets.')
+        return None
     return repo, commit, assets, files
 
 
@@ -152,10 +186,10 @@ def review_local_release(version):
 
 
 def github_draft_release(version):
-    if getattr(sys, 'frozen', False) or sys.version_info < (3, 11):
-        print('Open the reviewed DPB source checkout with Python 3.11 or newer for this release step.')
+    checkout = _review_checkout()
+    if checkout is None:
         return
-    print('GitHub draft | DistributionPackageBuilder-CLI')
+    print(f'GitHub draft | DistributionPackageBuilder-CLI | v{version}')
     print('Preview is read-only. Creating a draft needs a separate typed approval. This never publishes.')
     mode = choose([('preview-private', 'Preview a draft in the private repository (read-only)'),
                    ('create-private', 'Preview and offer draft creation in the private repository'),
@@ -163,7 +197,7 @@ def github_draft_release(version):
                    ('create-public', 'Preview and offer draft creation in the public repository')])
     if mode is None:
         return
-    inputs = _draft_worker_inputs(version, hosted=True)
+    inputs = _draft_worker_inputs(version, hosted=True, checkout=checkout)
     if inputs is None:
         return
     flags = ('--public-destination',) if mode.endswith('-public') else ()

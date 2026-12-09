@@ -126,7 +126,8 @@ class DPBReleaseBuildTests(unittest.TestCase):
         save.assert_not_called()
 
     def test_hosted_cancel_never_loads_inputs_or_launches_worker(self):
-        with patch.object(build, 'choose', return_value=None), \
+        with patch.object(build, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(build, 'choose', return_value=None), \
                 patch.object(build, '_draft_worker_inputs') as inputs, \
                 patch.object(build, '_run_draft_worker') as launch, redirect_stdout(StringIO()):
             build.github_draft_release('0.4.3')
@@ -139,21 +140,71 @@ class DPBReleaseBuildTests(unittest.TestCase):
                  'preview-public': ('--public-destination',),
                  'create-public': ('--public-destination', '--create-draft')}
         for mode, flags in cases.items():
-            with self.subTest(mode=mode), patch.object(build, 'choose', return_value=mode), \
+            with self.subTest(mode=mode), \
+                    patch.object(build, '_review_checkout', return_value=(self.repo, 'git')), \
+                    patch.object(build, 'choose', return_value=mode), \
                     patch.object(build, '_draft_worker_inputs', return_value=inputs) as checked, \
                     patch.object(build.subprocess, 'run',
                                  return_value=subprocess.CompletedProcess([], 0)) as launch, \
                     redirect_stdout(StringIO()):
                 build.github_draft_release('0.4.3')
-            checked.assert_called_once_with('0.4.3', hosted=True)
+            checked.assert_called_once_with('0.4.3', hosted=True, checkout=(self.repo, 'git'))
             argv = launch.call_args.args[0]
             self.assertEqual(argv[1:3], ['-I', '-B'])
             self.assertEqual(argv[4:], ['--repo', str(self.repo), '--assets', str(self.output),
                                         '--version', '0.4.3', '--commit', self.commit, *flags])
 
     def test_failed_creation_does_not_claim_nothing_was_uploaded(self):
-        with patch.object(build, 'choose', return_value='create-private'), \
+        with patch.object(build, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(build, 'choose', return_value='create-private'), \
                 patch.object(build, '_draft_worker_inputs', return_value=object()), \
                 patch.object(build, '_run_draft_worker', return_value=1), redirect_stdout(StringIO()):
             with self.assertRaisesRegex(dc.CenterError, 'inspect GitHub before retrying'):
                 build.github_draft_release('0.4.3')
+
+
+    def test_build_retries_inputs_in_place_before_approval(self):
+        responses = iter(('main', self.commit, 'baseline.zip', str(self.baseline),
+                          str(self.repo), str(self.output), 'VERIFY BUILD'))
+        prompts = []
+
+        def answer(prompt):
+            prompts.append(prompt)
+            return next(responses)
+
+        with patch.object(build, '__file__', str(self.repo / 'dbp' / 'self_release.py')), \
+                patch.object(build, 'supported_build_python', return_value=True), \
+                patch.object(build.shutil, 'which', return_value='git.exe'), \
+                patch.object(build, 'read_git_blob', side_effect=self.blobs), \
+                patch('builtins.input', side_effect=answer), \
+                patch.object(build, 'launch_worker') as launch, redirect_stdout(StringIO()) as out:
+            build.build_local_release('0.4.3')
+        self.assertEqual(prompts[0], prompts[1])
+        self.assertEqual(prompts[2], prompts[3])
+        self.assertEqual(prompts[4], prompts[5])
+        self.assertIn('full lowercase Git commit SHA', out.getvalue())
+        self.assertIn('Paste the full local path', out.getvalue())
+        self.assertIn('outside the source repository', out.getvalue())
+        launch.assert_called_once_with(dict.fromkeys(build.WORKER_FILES, b'# pinned worker\n'),
+                                       self.repo.resolve(), self.commit, self.baseline.resolve(),
+                                       self.output.resolve())
+
+    def test_missing_baseline_can_cancel_before_output_or_approval(self):
+        with patch.object(build, '__file__', str(self.repo / 'dbp' / 'self_release.py')), \
+                patch.object(build, 'supported_build_python', return_value=True), \
+                patch.object(build.shutil, 'which', return_value='git.exe'), \
+                patch.object(build, 'read_git_blob', side_effect=self.blobs), \
+                patch('builtins.input', side_effect=[self.commit, str(self.output / 'missing.zip'), '']) as ask, \
+                patch.object(build, 'launch_worker') as launch, redirect_stdout(StringIO()) as out:
+            build.build_local_release('0.4.3')
+        self.assertEqual(ask.call_count, 3)
+        self.assertIn('existing, accessible ZIP file', out.getvalue())
+        launch.assert_not_called()
+
+    def test_draft_does_not_ask_for_mode_outside_git_checkout(self):
+        with patch.object(build, '__file__', str(self.output / 'dbp' / 'self_release.py')), \
+                patch.object(build, 'choose') as choose, patch.object(build, 'ask') as ask:
+            with self.assertRaisesRegex(dc.CenterError, 'reviewed DPB Git checkout'):
+                build.github_draft_release('0.4.3')
+        choose.assert_not_called()
+        ask.assert_not_called()

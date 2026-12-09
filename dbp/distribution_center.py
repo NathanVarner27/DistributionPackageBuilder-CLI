@@ -711,22 +711,32 @@ def prepare(p, selected):
         portable_menu(p,selected)
         return
     if k=='msix':
-        from .msix_store import build, default_sdk, stage_files
-        stage=prompt_path('Reviewed Windows desktop MSIX staging folder',directory=True)
-        if stage is None:return
-        info,files=stage_files(stage)
-        print('Package: '+info['identity']+' '+info['version']+' ('+info['architecture']+')')
-        print(str(len(files))+' files are ready for a local packaging check.')
-        print('Restricted capabilities: '+(', '.join(info['restricted_capabilities']) or 'none observed'))
-        require(os.name=='nt','A Windows computer with the Windows SDK is needed to build this package.')
-        sdk=default_sdk()
-        if sdk is None:
-            sdk=prompt_path('Microsoft Windows SDK MakeAppx program')
-        require(sdk is not None,'Install the Windows SDK separately or choose its MakeAppx program.')
-        if ask('Type BUILD to create an unsigned local package. Nothing is installed or uploaded: ')!='BUILD':return
-        pkg, evidence=run_local(build,stage.resolve(),sdk.resolve(),fresh())
-        print('Verified local MSIX: '+str(pkg))
-        print(str(evidence['staged_members_verified'])+' staged files matched the package. Not signed or certified.')
+        try:
+            from .msix_store import build, check_build_parent, default_sdk, new_build_folder, stage_files
+            stage=prompt_path('Reviewed Windows desktop MSIX staging folder',directory=True)
+            if stage is None:return
+            info,files=stage_files(stage)
+            print('Package: '+info['identity']+' '+info['version']+' ('+info['architecture']+')')
+            print(str(len(files))+' files are ready for a local packaging check.')
+            print('Restricted capabilities: '+(', '.join(info['restricted_capabilities']) or 'none observed'))
+            require(os.name=='nt','A Windows computer with the Windows SDK is needed to build this package.')
+            sdk=default_sdk()
+            if sdk is None:
+                sdk=prompt_path('Microsoft Windows SDK MakeAppx program')
+            require(sdk is not None,'Install the Windows SDK separately or choose its MakeAppx program.')
+            output_parent=prompt_path('Existing output folder for unsigned MSIX',directory=True)
+            if output_parent is None:return
+            output_parent=check_build_parent(stage,output_parent)
+            if ask('Type BUILD to create an unsigned local package. Nothing is installed or uploaded: ')!='BUILD':return
+            dest=new_build_folder(stage,output_parent)
+            print('Build and readback folder: '+str(dest))
+            pkg,evidence=build(stage.resolve(),sdk.resolve(),dest)
+            print('Verified local MSIX: '+str(pkg))
+            print('SHA-256: '+evidence['package_sha256'])
+            print(str(evidence['staged_members_verified'])+' staged files matched the package. Not signed or certified.')
+        except (ValueError,BadZipFile) as err:
+            detail=(str(err).splitlines() or ['Review the stage and output folder.'])[0][:180]
+            print('MSIX preparation stopped: '+detail+' Nothing was installed or uploaded.')
         return
     if k=='art':
         from .static_tools import ART, generate_art
@@ -985,11 +995,13 @@ def dpb_self_release_menu(profile):
     while True:
         print('\nDPB self-release | '+version)
         choices=[('plan','Preview or set up the six distribution channels'),
-                 ('build','Build and verify a local Windows release candidate'),
-                 ('assets','Review the exact release files before a GitHub draft'),
-                 ('draft','Preview or create an unpublished GitHub draft')]
+                 ('build','Build and verify a local Windows release candidate (Windows source checkout)'),
+                 ('assets','Review the exact release files before a GitHub draft (source checkout)'),
+                 ('draft','Preview or create an unpublished GitHub draft (source checkout)')]
         if version in GHCR_WORKFLOWS:
             choices.append(('ghcr',f'Upload the reviewed v{version} files to GitHub Packages'))
+        else:
+            print(f'GitHub Packages upload unavailable for DPB {version}: no reviewed workflow is configured for this version.')
         choice=choose(choices)
         if choice is None:return None
         if choice=='plan':return dpb_release_path(profile)

@@ -7,8 +7,8 @@ import textwrap
 from urllib.parse import quote, urlsplit, urlunsplit
 
 from .distribution_center import (
-    FIELDS, LINK_FIELDS, choose, fresh, report_rows, require,
-    spreadsheet_value, text_file,
+    CHANNELS, FIELDS, LINK_FIELDS, choose, enc, fresh, pair, relative, release,
+    report_rows, require, spreadsheet_value, text_file, token, word,
 )
 
 FORMATS = {
@@ -23,6 +23,15 @@ TABLES = {'github', 'reddit'}
 CHAT_LIMITS = {'discord': 1800, 'slack': 2500}
 PUBLIC_KEYS = ('Channel','Public result','Checked (UTC)','Link','Evidence')
 PRIVATE_KEYS = ('Channel','Local files','Submission (your record)','Public result','Discovery metadata','Checked (UTC)','Link','Evidence')
+# A WinGet catalog entry does not prove that the version reached the client.
+# Store and standalone files have no automated download evidence.
+DOWNLOAD_RESULTS = {
+    'github': 'Public listing confirmed', 'ghcr': 'Public artifact confirmed',
+    'scoop': 'Public manifest confirmed', 'extras': 'Public manifest confirmed',
+    'choco': 'Public listing confirmed', 'sf': 'Public asset link confirmed',
+    'pypi': 'Public listing confirmed', 'npm': 'Public listing confirmed',
+    'nuget': 'Public listing confirmed',
+}
 PUNCT = re.compile(r"([\\`*_{}\[\]()#+\-.!|>~])")
 DISCORD_PUNCT = re.compile(r"([\\`*_~|\[\]()])")
 # Normalize formatting and mention controls in free text on chat platforms.
@@ -142,6 +151,67 @@ def metadata_blocks(p, style, internal=False):
     return sections
 
 
+def download_destination(key, channel, version):
+    """Derive the exact public reference; never use a manually saved link."""
+    ident=channel.get('id','')
+    version=enc(version)
+    if key=='github':
+        return f'https://github.com/{pair(ident)}/releases/tag/{version}'
+    if key=='ghcr':
+        tag=token(version,r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}','Invalid OCI tag.')
+        return f'ghcr.io/{pair(ident).lower()}:{tag}'
+    if key in ('scoop','extras'):
+        if key=='extras':
+            repo,ref,name='ScoopInstaller/Extras','master',word(ident)
+        else:
+            repo=pair(ident)
+            ref=relative(channel.get('ref') or 'main')
+            name=word(channel.get('package') or repo.rsplit('/',1)[-1])
+        return f'https://github.com/{repo}/blob/{ref}/bucket/{name}.json'
+    if key=='npm':
+        name=token(ident,r'(?:@[a-z0-9][a-z0-9_.-]*/)?[a-z0-9][a-z0-9_.-]{0,99}','Invalid npm package name.')
+        return f'https://www.npmjs.com/package/{name}/v/{version}'
+    names={'choco':'https://community.chocolatey.org/packages/{name}/{version}',
+           'sf':'https://sourceforge.net/projects/{name}/files/{version}/',
+           'pypi':'https://pypi.org/project/{name}/{version}/',
+           'nuget':'https://www.nuget.org/packages/{name}/{version}'}
+    return names[key].format(name=word(ident),version=version)
+
+
+def download_blocks(p, style):
+    """Render only download destinations evidenced by saved public checks."""
+    m=p['meta']
+    sections=[title(m['name']+' '+m['version']+' downloads available now',style),
+              'Based on saved public checks. This export does not recheck availability, download files, or test installation.']
+    for key in CHANNELS:
+        if key not in DOWNLOAD_RESULTS:
+            continue
+        c=p['channels'].get(key) or {}
+        check=c.get('check') or {}
+        if check.get('status')!=DOWNLOAD_RESULTS[key] or not check.get('time'):
+            continue
+        if key=='github' and not re.match(r'The exact public (?:pre)?release lists [1-9][0-9]* uploaded asset\(s\)\.',check.get('detail','')):
+            continue
+        try:
+            version=release(c.get('version') or m['version'])
+            destination=download_destination(key,c,version)
+        except ValueError:
+            continue
+        label=CHANNELS[key][0]+' '+version
+        if key=='ghcr':
+            # The checker stores no browser link for GHCR; show its verified OCI reference.
+            entry=literal(label,style)+': `'+destination+'`'
+        elif check.get('link')==destination:
+            entry=link(destination,style,label)
+        else:
+            continue
+        if entry:
+            sections.append('- '+entry)
+    if len(sections)==2:
+        sections.append('No download destinations have verified public results. Run the public channel checks and export again.')
+    return sections
+
+
 def units(text):
     return len(text.encode('utf-16-le')) // 2
 
@@ -165,25 +235,35 @@ def split_chat(blocks, style, section):
     return chunks
 
 
-def export(p, styles, internal=False):
+def export(p, styles, internal=False, *, downloads=False):
     require(styles and len(styles)<=len(FORMATS) and len(set(styles))==len(styles) and all(s in FORMATS for s in styles),
             'Choose one or more supported destinations.')
     # Render up front, so length errors do not leave partially exported reports.
     content={}
     for style in styles:
-        a=status_blocks(p,style,internal)
-        b=metadata_blocks(p,style,internal)
-        content[style]=[split_chat(a,style,'Distribution status'),split_chat(b,style,'Listing metadata')] if style in CHAT_LIMITS else [['\n\n'.join(a)],['\n\n'.join(b)]]
+        sections=(
+            [('Download-Availability', 'Downloads available now', download_blocks(p,style))]
+            if downloads else [
+                ('Distribution-Status', 'Distribution status', status_blocks(p,style,internal)),
+                ('Listing-Metadata', 'Listing metadata', metadata_blocks(p,style,internal)),
+            ]
+        )
+        content[style]=[
+            (name,split_chat(blocks,style,label) if style in CHAT_LIMITS else ['\n\n'.join(blocks)])
+            for name,label,blocks in sections
+        ]
     dst=fresh()
     for style,parts in content.items():
         _,ext,instructions=FORMATS[style]
         out=dst/style
         out.mkdir()
-        for name,chunks in zip(('Distribution-Status','Listing-Metadata'),parts):
+        for name,chunks in parts:
             for i,text in enumerate(chunks,1):
                 numbered=f'-{i:02d}' if len(chunks)>1 else ''
                 text_file(out/(name+numbered+ext),text)
         text_file(out/'HOW-TO-USE.txt',instructions+'\n\nLocal export only. Review before sharing. Nothing has been posted.')
+    if downloads:
+        return dst
     columns,rows=audience_rows(p,internal)
     with (dst/'Distribution-Data.csv').open('x',encoding='utf-8-sig',newline='') as f:
         w=csv.DictWriter(f,fieldnames=columns)
@@ -207,12 +287,17 @@ def menu(p):
     audience=choose([
         ('public','Public share copy (omit private review states and local file counts)'),
         ('internal','Internal review copy (include self-reported submission states and local counts)'),
+        ('downloads','Downloads available now (verified public results only)'),
     ])
     if not audience:
         return
-    dst=export(p,list(FORMATS) if style=='all' else [style],internal=(audience=='internal'))
+    dst=export(p,list(FORMATS) if style=='all' else [style],internal=(audience=='internal'),
+               downloads=(audience=='downloads'))
     print('Export complete: '+str(dst))
-    print('Open the destination folder for formatted status and listing text, or use the two CSV files for a spreadsheet.')
+    if audience=='downloads':
+        print('Open the destination folder for the download availability copy.')
+    else:
+        print('Open the destination folder for formatted status and listing text, or use the two CSV files for a spreadsheet.')
     if style in CHAT_LIMITS or style=='all':
         print('For chat exports, paste each numbered part as a separate message.')
     print('Review before sharing. Nothing was posted.')

@@ -6,6 +6,7 @@ import re
 import shutil
 import stat
 import subprocess
+from tempfile import mkdtemp
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -13,6 +14,12 @@ from .static_tools import folder, path_prompt, public_link, regular, sha, text_p
 
 PACKAGE_NS='http://schemas.microsoft.com/appx/manifest/foundation/windows10'
 RESTRICTED_NS='http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities'
+UAP5_NS='http://schemas.microsoft.com/appx/manifest/uap/windows10/5'
+CONSOLE_NAMESPACES={
+    'desktop4':'http://schemas.microsoft.com/appx/manifest/desktop/windows10/4',
+    'iot2':'http://schemas.microsoft.com/appx/manifest/iot/windows10/2',
+    'uap10':'http://schemas.microsoft.com/appx/manifest/uap/windows10/10',
+}
 MAX_XML=256*1024
 MAX_TOTAL=512*1024*1024
 MAX_FILES=4096
@@ -32,6 +39,15 @@ def safe_name(name):
             and all(x not in ('','.','..') and x==x.rstrip(' .') for x in s.split('/')),
             'Unsafe Windows package path.')
     return s
+
+
+def check_console_alias(app):
+    for alias in app.iter(f'{{{UAP5_NS}}}AppExecutionAlias'):
+        for prefix,namespace in CONSOLE_NAMESPACES.items():
+            if alias.get(f'{{{namespace}}}Subsystem')=='console':
+                require(app.get(f'{{{namespace}}}SupportsMultipleInstances') in ('true','1'),
+                        f'Console AppExecutionAlias in Application {app.get("Id", "[no Id]")} '
+                        f'requires {prefix}:SupportsMultipleInstances="true" on that Application.')
 
 
 def parse_manifest(raw):
@@ -58,6 +74,7 @@ def parse_manifest(raw):
                  if c.tag.startswith('{'+RESTRICTED_NS+'}') and c.get('Name')})
     paths=set()
     for app in root.findall('p:Applications/p:Application',ns):
+        check_console_alias(app)
         if app.get('Executable'):
             paths.add(safe_name(app.get('Executable')))
         for entry in app:
@@ -161,7 +178,9 @@ def native_pack(sdk,stage,pkg):
     require(sdk.name.lower()=='makeappx.exe','Choose a Windows SDK makeappx.exe.')
     regular(sdk)
     from .windows_local_runner import checked
-    script=r"""$q=Get-AuthenticodeSignature -LiteralPath $a[0];
+    script=r"""$security=Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1';
+Import-Module -Name $security -ErrorAction Stop;
+$q=Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $a[0] -ErrorAction Stop;
 if($q.Status -ne 'Valid' -or $q.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)'){
     throw 'MakeAppx is not verified as Microsoft signed.'
 };
@@ -169,10 +188,24 @@ if($q.Status -ne 'Valid' -or $q.SignerCertificate.Subject -notmatch '(^|, )O=Mic
     checked(script,(str(sdk),str(stage),str(pkg)),operation='Verify SDK publisher and build unsigned MSIX')
 
 
+def check_build_parent(source,parent):
+    require(parent.is_absolute() and not parent.drive.startswith(chr(92)*2),
+            'Use a full local path to an existing output folder.')
+    ordinary_dir(parent)
+    source,parent=source.resolve(strict=True),parent.resolve(strict=True)
+    require(source not in (parent,*parent.parents),
+            'Choose an output folder outside the source staging folder.')
+    return parent
+
+
+def new_build_folder(source,parent):
+    parent=check_build_parent(source,parent)
+    return Path(mkdtemp(prefix='DPB-MSIX-',dir=parent))
+
+
 def build(source,sdk,dest,packer=native_pack):
     report,files=stage_files(source)
-    require(source.resolve() not in (dest.resolve(),*dest.resolve().parents),
-            'Choose a source directory outside the output folder.')
+    dest=check_build_parent(source,dest.absolute())
     snapshot=dest/'Stage'
     snapshot.mkdir()
     expected={}
@@ -333,9 +366,12 @@ def menu():
                 override=path_prompt('MakeAppx path (Enter uses '+(str(sdk) if sdk else 'no available default')+'): ')
                 sdk=override or sdk
                 require(sdk is not None,'No MakeAppx selected.')
+                output=path_prompt('Existing local output folder (Enter cancels): ')
+                if output is None:continue
+                output=check_build_parent(p,output)
                 if text_prompt('Type BUILD UNSIGNED MSIX to continue: ')!='BUILD UNSIGNED MSIX':
                     continue
-                dest=folder()
+                dest=new_build_folder(p,output)
                 print('Build and readback folder: '+str(dest))
                 pkg,current=build(p.absolute(),sdk.absolute(),dest)
                 print('PASS: package structure and staged bytes match: '+str(pkg))

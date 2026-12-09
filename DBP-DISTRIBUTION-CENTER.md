@@ -9,10 +9,10 @@ If you are adding a release, enter its application name and exact version before
 - **Keep a reusable copy:** Option 8 exports a status table plus `Distribution-Settings.csv`, which records exact channel settings and listing fields. Keep the settings file private. The import does not restore local file attachments or treat imported history as a new public check.
 - **See what needs checking:** Option 1 groups saved public results into follow-up, pending review, public evidence, and files without a listing. It does not refresh results, change saved settings, or infer rejection from a missing listing.
 - **Check a release:** Use option 6 for one public channel or option 16 to check supported channels and compare their public status with the last saved result. Option 16 checks only the configured package and version after you type `CHECK`. It reports status changes, first results, and incomplete checks. An incomplete check leaves the previous result in place. It does not check in the background, install packages, or read private approvals. Microsoft Store verification remains manual. A verified public listing does not verify download bytes or installation. Use option 15 for a GitHub download checksum and option 10 for a local file check. Option 7 is only for channels with a review process; private decisions are recorded as your reports.
-- **Prepare and export:** Options 4 and 5 prepare or attach reviewed local files. Option 17 exports destination-specific formatting; choose a public share copy to omit private review records and local file counts. Option 18 has EXE audits, a discovery page export, and the optional Scoop Extras check.
+- **Prepare and export:** Options 4 and 5 prepare or attach reviewed local files. Option 17 exports destination-specific formatting; choose a public share copy to omit private review records and local file counts, or **Downloads available now** to share only supported channels with a saved public result. These are saved checks, not new checks or installation tests. Option 18 has EXE audits, a discovery page export, and the optional Scoop Extras check.
 - **Get help:** Option 19 explains the workflow. Options marked **(AI)** are previews only. They do not generate text, search, email, or post.
 
-Main-menu option **23** provides artwork sizes and verification tools. Option **24** provides local MSIX preparation, restricted-capability guidance, and a privacy-policy worksheet. These menus do not sign, submit, or publish your files.
+Main-menu option **23** provides artwork sizes and verification tools. Option **24** provides local MSIX preparation, restricted-capability guidance, and a privacy-policy worksheet. These menus do not sign, submit, or publish your files. To build a desktop MSIX, use **24 → 3** or **Distribution Center → 4 → 5**. Choose an existing local output folder outside the staging folder, such as a release folder you keep in Documents. After confirmation, DPB creates a separate output folder and prints the verified MSIX path and SHA-256. An unsigned, byte-verified package is not an installed or certified package.
 
 ## Build a portable Windows EXE from Python source
 
@@ -40,3 +40,5 @@ CI, source, checksums, license and notices, and blocks any existing tag, draft,
 or release. Creating a draft requires typing the exact phrase shown after the
 preview. It rechecks the destination and verifies all four hosted asset digests.
 No menu choice publishes a release or changes repository visibility.
+
+GitHub Packages upload is offered only when there is a reviewed workflow for the selected DPB version. A newer profile does not reuse an older workflow.

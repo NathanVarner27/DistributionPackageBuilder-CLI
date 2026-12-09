@@ -27,6 +27,30 @@ def data():
     }
 
 
+def downloads_data():
+    p=data()
+    p['meta']['notes']='PRIVATE DRAFT: C:/Private/secret.zip'
+    github='https://github.com/NathanVarner27/ProjectShell/releases/tag/v1.2.0'
+    scoop='https://github.com/NathanVarner27/ProjectShell/blob/main/bucket/projectshell.json'
+    def check(status, link='', detail=''):
+        return {'status':status, 'time':'2026-12-05T00:00:00+00:00', 'link':link, 'detail':detail}
+    p['channels']={
+        'github':{'version':'v1.2.0','id':'NathanVarner27/ProjectShell',
+                  'check':check('Public listing confirmed',github,
+                                'The exact public release lists 3 uploaded asset(s). Downloads and installation were not tested.'),
+                  'link':'https://example.com/arbitrary-link'},
+        'ghcr':{'id':'NathanVarner27/ProjectShell','check':check('Public artifact confirmed')},
+        'winget':{'id':'NathanVarner.ProjectShell','private':'Submitted',
+                  'check':check('Pending approval','https://github.com/microsoft/winget-pkgs/pull/123')},
+        'choco':{'id':'projectshell','private':'Submitted',
+                 'check':check('Pending approval','https://community.chocolatey.org/packages/projectshell/1.2.0')},
+        'scoop':{'id':'NathanVarner27/ProjectShell','package':'projectshell',
+                 'check':check('Public manifest confirmed',scoop)},
+        'store':{'id':'9NP5FTG4996Z','private':'Approved','link':'https://apps.microsoft.com/detail/9NP5FTG4996Z'},
+    }
+    return p
+
+
 class Exports(unittest.TestCase):
     def setUp(self):
         t=tempfile.TemporaryDirectory()
@@ -127,6 +151,56 @@ class Exports(unittest.TestCase):
         self.assertIn('Export complete',output.getvalue())
         self.assertIn('Nothing was posted',output.getvalue())
         self.assertEqual(len(list(self.root.rglob('HOW-TO-USE.txt'))),5)
+
+    def test_download_availability_is_narrower_than_public_status(self):
+        p=downloads_data()
+        ordinary='\n'.join(ex.status_blocks(p,'github'))
+        self.assertIn('Pending approval',ordinary)
+        self.assertIn('winget-pkgs/pull/123',ordinary)
+        for style in ex.FORMATS:
+            with self.subTest(style=style):
+                dst=ex.export(p,[style],downloads=True)
+                out=dst/style
+                self.assertEqual({x.name for x in dst.iterdir()},{style})
+                self.assertEqual(len(list(out.iterdir())),2)
+                text=(out/('Download-Availability'+ex.FORMATS[style][1])).read_text(encoding='utf-8')
+                for expected in ('github.com/NathanVarner27/ProjectShell/releases/tag/v1.2.0',
+                                 'ghcr.io/nathanvarner27/projectshell:1.2.0','bucket/projectshell.json'):
+                    self.assertIn(expected,text)
+                for absent in ('WinGet','Chocolatey','Microsoft Store','Pending approval','Submitted',
+                               'winget-pkgs/pull','secret.zip','PRIVATE DRAFT','arbitrary-link'):
+                    self.assertNotIn(absent,text)
+
+    def test_download_copy_requires_evidence_matching_destination(self):
+        p=downloads_data()
+        github=p['channels']['github']
+        github['check']['detail']=github['check']['detail'].replace('3 uploaded','0 uploaded')
+        winget=p['channels']['winget']
+        winget['check']['status']='Listed in catalog source'
+        scoop=p['channels']['scoop']
+        scoop['check']['link']='https://example.com/not-verified'
+        p['channels']['ghcr']['check']['time']=''
+        download='\n'.join(ex.download_blocks(p,'github'))
+        self.assertIn('No download destinations',download)
+        for absent in ('GitHub Releases','Container Registry','WinGet','Scoop','example.com'):
+            self.assertNotIn(absent,download)
+
+    def test_download_copy_accepts_confirmed_chocolatey_version(self):
+        p=downloads_data()
+        p['channels']['choco']['check']['status']='Public listing confirmed'
+        download='\n'.join(ex.download_blocks(p,'commonmark'))
+        self.assertIn('https://community.chocolatey.org/packages/projectshell/1.2.0',download)
+
+    def test_cli_reaches_download_availability_without_checking_or_posting(self):
+        center.save({'one':downloads_data()})
+        output=io.StringIO()
+        steps=['25','1','17','1','3','0','0']
+        with patch.object(cli,'recent_repo',return_value=None),patch.object(center,'fetch',side_effect=AssertionError('Network prohibited')),patch('builtins.input',side_effect=steps),contextlib.redirect_stdout(output):
+            self.assertEqual(cli.main([]),0)
+        self.assertIn('Downloads available now',output.getvalue())
+        self.assertIn('Nothing was posted',output.getvalue())
+        self.assertEqual(len(list(self.root.rglob('Download-Availability.md'))),1)
+        self.assertFalse(list(self.root.rglob('Distribution-Data.csv')))
 
     def test_empty_profile_keeps_readable_summary(self):
         p=data();p['channels']={}
