@@ -180,3 +180,20 @@ package and the previous 0.4.4 tag, checks that 0.4.5 is unused before assigning
 it to the reviewed digest, and reads all four files back by digest. It does not
 change visibility, add a `latest` tag, or alter 0.4.4. Verify the new tag and files
 anonymously before reporting public availability.
+
+## 8. GitHub Packages: v0.4.6 file bundle
+
+After this workflow is reviewed and on `main`, select DPB 0.4.6 in
+Distribution Center → **22 → 5**. The exact, separate approval is
+`UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.6`.
+No push, pull request, tag, or release triggers the upload.
+
+The owner-only workflow checks the public GitHub repository and exact
+release commit, downloads the four already published assets, verifies their
+pinned hashes, and checks the deterministic OCI manifest digest. It requires
+the existing, anonymously readable 0.4.5 tag and refuses an occupied 0.4.6 tag.
+After staging by digest, it checks the tag again, assigns only 0.4.6, and
+verifies the digest and four file hashes through authenticated readback.
+The new version tag must also resolve anonymously. Package visibility and
+earlier tags are not changed. Do not rerun after a possible upload without
+inspecting the tag and staged digest first.

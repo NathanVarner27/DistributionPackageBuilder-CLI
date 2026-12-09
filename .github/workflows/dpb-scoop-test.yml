@@ -1,0 +1,98 @@
+name: DPB Scoop upgrade test (NO PUBLICATION)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - bucket/dpb.json
+      - .github/workflows/dpb-scoop-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  scoop-upgrade:
+    name: Windows Scoop install, upgrade and uninstall
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout candidate bucket
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test published ZIPs using isolated Scoop
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $scoopCommit = 'fdd8f6a77e42e9650a53b0a6f033b92f263e6dc5'
+          # Keep v0.4.5 as the known-good upgrade baseline.
+          $oldDpbCommit = '3dfefdf57cdd28a90255c4593576bddb1b47d774'
+          $isolated = Join-Path $env:RUNNER_TEMP ('dpb-scoop-' + [guid]::NewGuid().ToString('N'))
+          $env:SCOOP = Join-Path $isolated 'scoop'
+          $env:SCOOP_GLOBAL = Join-Path $isolated 'global'
+          $env:SCOOP_CACHE = Join-Path $isolated 'cache'
+          $env:XDG_CONFIG_HOME = Join-Path $isolated 'config'
+          $env:LOCALAPPDATA = Join-Path $isolated 'localappdata'
+
+          function Invoke-GitChecked {
+            & git @args
+            if ($LASTEXITCODE -ne 0) { throw 'Git command failed.' }
+          }
+
+          $core = Join-Path $env:SCOOP 'apps/scoop/current'
+          $bucket = Join-Path $env:SCOOP 'buckets/dpb/bucket'
+          New-Item -ItemType Directory -Force -Path $core, $bucket, $env:LOCALAPPDATA | Out-Null
+          Invoke-GitChecked -C $core init --quiet
+          Invoke-GitChecked -C $core fetch --quiet --depth=1 https://github.com/ScoopInstaller/Scoop.git $scoopCommit
+          Invoke-GitChecked -C $core checkout --quiet --detach FETCH_HEAD
+          if ((Invoke-GitChecked -C $core rev-parse HEAD) -ne $scoopCommit) { throw 'Wrong Scoop source.' }
+
+          # The test owns its config and keeps Scoop on the pinned source.
+          @{
+            last_update = (Get-Date).ToString('o')
+            use_isolated_path = $true
+            aria2_enabled = $false
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $env:SCOOP 'config.json') -Encoding utf8
+
+          $scoop = Join-Path $core 'bin/scoop.ps1'
+          function Invoke-ScoopChecked {
+            & pwsh -NoProfile -File $scoop @args
+            if ($LASTEXITCODE -ne 0) { throw 'Scoop command failed.' }
+          }
+
+          $manifest = Join-Path $bucket 'dpb.json'
+          $shim = Join-Path $env:SCOOP 'shims/dpb.ps1'
+          $installed = Join-Path $env:SCOOP 'apps/dpb/current'
+          function Assert-DpbVersion([string]$version) {
+            $localManifest = Get-Content -LiteralPath (Join-Path $installed 'manifest.json') -Raw | ConvertFrom-Json
+            if ($localManifest.version -ne $version) { throw "Scoop did not activate $version." }
+            $helpOutput = @(& pwsh -NoProfile -File $shim --help)
+            if ($LASTEXITCODE -ne 0 -or ($helpOutput -join "`n") -notmatch '(?im)^usage:') {
+              throw "The Scoop shim did not return help for $version."
+            }
+            $doctor = & pwsh -NoProfile -File $shim doctor
+            if ($LASTEXITCODE -ne 0) { throw "The Scoop shim did not run doctor for $version." }
+            if ((($doctor -join "`n") | ConvertFrom-Json).version -ne $version) {
+              throw "The Scoop shim did not launch $version."
+            }
+          }
+
+          Invoke-GitChecked show "${oldDpbCommit}:bucket/dpb.json" | Set-Content -LiteralPath $manifest -Encoding utf8
+          Invoke-ScoopChecked install dpb/dpb --no-update-scoop --no-cache
+          Assert-DpbVersion '0.4.5'
+
+          # Simulate a refreshed bucket without updating the live bucket.
+          $candidate = Get-Content -LiteralPath 'bucket/dpb.json' -Raw | ConvertFrom-Json
+          if ($candidate.version -notmatch '^\d+\.\d+\.\d+$' -or [version]$candidate.version -le [version]'0.4.5') {
+            throw 'The candidate must be a stable version newer than the upgrade baseline.'
+          }
+          Copy-Item -LiteralPath 'bucket/dpb.json' -Destination $manifest -Force
+          Invoke-ScoopChecked update dpb --no-cache
+          Assert-DpbVersion $candidate.version
+
+          Invoke-ScoopChecked uninstall dpb
+          if ((Test-Path -LiteralPath $shim) -or (Test-Path -LiteralPath $installed)) {
+            throw 'Scoop did not remove the DPB shim or current installation.'
+          }
+          Write-Host "PASS: Windows Scoop installed 0.4.5, upgraded to $($candidate.version), ran the shim for both versions, and uninstalled DPB."

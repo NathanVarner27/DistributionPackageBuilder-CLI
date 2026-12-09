@@ -28,7 +28,7 @@ scoop install dpb/dpb
 dpb --help
 ```
 
-This repository hosts the [DPB Scoop manifest](bucket/dpb.json). The Scoop manifest currently installs **v0.4.5** from GitHub Releases. For **v0.4.6**, use the direct download above. This is the project's own bucket, not a Scoop Extras listing. To remove DPB, run `scoop uninstall dpb`.
+This repository hosts the [DPB Scoop manifest](bucket/dpb.json). The Scoop manifest installs **v0.4.6** from the checksummed portable ZIP on GitHub Releases. If you already installed an earlier version from this bucket, refresh your buckets with `scoop update`, then run `scoop update dpb`. This is the project's own bucket, not a Scoop Extras listing. To remove DPB, run `scoop uninstall dpb`.
 
 ## What you can do
 

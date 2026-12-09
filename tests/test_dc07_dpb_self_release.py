@@ -66,10 +66,19 @@ class DPBSelfReleaseTests(unittest.TestCase):
         self.assertFalse(data['dpb']['channels'])
 
     def test_unreviewed_version_has_no_github_packages_action(self):
-        self.profile['meta']['version'] = '0.4.6'
+        self.profile['meta']['version'] = '0.4.7'
         with patch('builtins.input', return_value='0'), redirect_stdout(StringIO()) as out:
             dc.dpb_self_release_menu(self.profile)
         text = out.getvalue()
         self.assertIn('no reviewed workflow is configured for this version', text)
         self.assertIn('Windows source checkout', text)
         self.assertNotIn('Upload the reviewed', text)
+
+    def test_v046_menu_dispatches_only_selected_version(self):
+        self.profile['meta']['version'] = '0.4.6'
+        with patch('builtins.input', side_effect=['5', '0']), \
+                patch('dbp.self_release.github_packages_release') as upload, \
+                redirect_stdout(StringIO()) as out:
+            dc.dpb_self_release_menu(self.profile)
+        upload.assert_called_once_with('0.4.6')
+        self.assertIn('Upload the reviewed v0.4.6 files to GitHub Packages', out.getvalue())

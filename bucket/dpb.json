@@ -1,12 +1,12 @@
 {
-    "version": "0.4.5",
+    "version": "0.4.6",
     "description": "Command-line tools for preparing, verifying, and reviewing software releases.",
     "homepage": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.5/DistributionPackageBuilder-v0.4.5-Windows-x64-Portable.zip",
-            "hash": "579b845abf6cdb17ab2d025e4642170635834642dbb1da9397018537ab4396b8"
+            "url": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.6/DistributionPackageBuilder-v0.4.6-Windows-x64-Portable.zip",
+            "hash": "80f5a717654403d5dde2a2b14c78a8fd045e4813017fee9b0804b4abb656701c"
         }
     },
     "bin": "dpb.ps1",
@@ -14,7 +14,7 @@
     "pre_install": [
         "$launcher = @'",
         "$root = Split-Path -Parent $PSScriptRoot",
-        "$exe = Join-Path $root '0.4.5\\Distribution-Package-Builder-v0.4.5-Windows-x64.exe'",
+        "$exe = Join-Path $root '0.4.6\\Distribution-Package-Builder-v0.4.6-Windows-x64.exe'",
         "if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The versioned DPB executable is missing.' }",
         "& $exe @args",
         "exit $LASTEXITCODE",

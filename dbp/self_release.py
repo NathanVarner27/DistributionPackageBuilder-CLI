@@ -211,9 +211,12 @@ def github_draft_release(version):
 GHCR_REPO = 'NathanVarner27/DistributionPackageBuilder-CLI'
 GHCR_V044_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
 GHCR_V045_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.5'
+GHCR_V046_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.6'
+GHCR_EXISTING_PACKAGE_VERSIONS = frozenset(('0.4.5', '0.4.6'))
 GHCR_WORKFLOWS = {
     '0.4.4': ('dpb-v044-ghcr.yml', GHCR_V044_APPROVAL),
     '0.4.5': ('dpb-v045-ghcr.yml', GHCR_V045_APPROVAL),
+    '0.4.6': ('dpb-v046-ghcr.yml', GHCR_V046_APPROVAL),
 }
 
 
@@ -244,7 +247,7 @@ def github_packages_release(version):
     workflow, approval = GHCR_WORKFLOWS[version]
     print('GitHub Packages file bundle: '+approval.removeprefix('UPLOAD '))
     print('Uses the four existing public GitHub Release files. No rebuild or MSIX.')
-    if version == '0.4.5':
+    if version in GHCR_EXISTING_PACKAGE_VERSIONS:
         print('Uses the existing package; the version tag must be unused.')
     else:
         print('An absent package may be staged by its exact digest before creating the version tag.')
@@ -264,7 +267,7 @@ def github_packages_release(version):
                 and info.get('visibility') == 'public',
                 'Unexpected GitHub Packages destination. Nothing dispatched.')
         inventory = ghcr_owner_inventory(gh)
-        require(version != '0.4.5' or inventory == 'existing-package',
+        require(version not in GHCR_EXISTING_PACKAGE_VERSIONS or inventory == 'existing-package',
                 'The expected existing GitHub package was not listed. Nothing dispatched.')
         result = subprocess.run([
             gh, 'workflow', 'run', workflow, '--repo', 'github.com/'+GHCR_REPO,
