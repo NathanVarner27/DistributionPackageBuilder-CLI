@@ -10,8 +10,8 @@ updater is a separate, per-user Windows command.
 
 Prepare the version bump and `RELEASE_NOTES-v<version>.md` on a review branch.
 Merge after review, then wait for successful **main-branch push CI on the exact
-resulting commit**. Use that full commit SHA for both commands below, not the PR head
-or a moving branch name. Use an unused version; don't republish a rehearsal.
+resulting commit**. Use that full commit SHA for the build and draft preview,
+not a moving branch name. Use an unused version; don't republish a rehearsal.
 
 Start in a clean local checkout that contains the reviewed scripts. Windows
 builds require trusted CPython 3.14.10 x64, Git, and an authenticated `gh` with
@@ -71,13 +71,19 @@ of these checks grants upload approval. Privacy scanning is limited to selected
 markers, not proof that a file contains no private information. Defender uses
 your Windows settings; this command does not change them.
 
+For the complete local guided flow in v0.5.0, run:
 
-The guided flow does not run packaged acceptance or privacy/Defender checks,
-or create a draft. Follow the remaining checks below before any separate
-upload. The standalone worker command remains available:
+```powershell
+py -3.14 -m dbp self-release prepare --checks
+```
 
+The guided flow does not create a draft or replace the remaining Windows
+acceptance checks below, such as the unsigned MSIX fixture and clean-machine
+launch. If you omit `--checks`, run the smoke, privacy, and antivirus
+checks manually or use the resume command to run them later.
 
-Wait for the CI result to say `completed` and `success` for your commit, then run:
+For the standalone build worker instead, wait for the CI result to say
+`completed` and `success` for your exact commit, then run:
 
 ```powershell
 py -3.14 -I -B (Join-Path $work 'scripts\release_prep\Prepare-DistributionPackageBuilderRelease.py') `
@@ -102,8 +108,9 @@ and verification report match the staged files. Test against disposable data;
 no VM, package install, or signing is needed for this check. Source CI does not
 substitute for this packaged EXE check.
 
-For v0.4.7, also test the version-copy prompt in a separate Windows user profile
-or an isolated session with a temporary `LOCALAPPDATA`. Seed an older release
+If you did not use the guided packaged smoke check, also test the version-copy
+prompt in a separate Windows user profile or isolated session with a temporary
+`LOCALAPPDATA`. Seed an older release
 with a GitHub tag, a Scoop manifest, and a saved review status. In the packaged
 EXE, use **25 → Add an application or version**, enter the same app and a new
 version, then preview the copy. Cancel once and confirm that nothing was saved.
@@ -121,8 +128,9 @@ copies against source. Do not reuse an older MIT draft as an Apache release.
 
 Don't substitute the older repository notice for the reviewed Windows notices.
 Matching runtime inventory doesn't imply byte-for-byte reproducible builds.
-If resuming, pass `--resume` with the local review folder. The build receipt,
-EXE hash and embedded notices must match.
+Use the guided resume command described above to recheck a completed guided
+run. The standalone build worker has a separate `--resume` operation for an
+interrupted build; it does not use the guided review receipt.
 
 Check the exact `ReleaseAssets` files for private paths or metadata, then scan
 them with Microsoft Defender or another trusted scanner. Stop if there's a detection, a changed hash, or a failed verification.
