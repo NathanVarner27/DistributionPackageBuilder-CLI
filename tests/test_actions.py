@@ -285,7 +285,7 @@ class ActionsTest(unittest.TestCase):
 
     def test_diagnostics_ai_optional_and_tool_versions(self):
         info=doctor()
-        self.assertEqual(info['version'],'0.4.5')
+        self.assertEqual(info['version'],'0.4.6')
         self.assertIn('node',info)
         self.assertIn('npm',info)
         self.assertIn('ai',info)

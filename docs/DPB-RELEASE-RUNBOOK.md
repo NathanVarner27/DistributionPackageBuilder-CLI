@@ -53,6 +53,15 @@ permits the pinned build-tool download and local `--help` and `--licenses` check
 - `DistributionPackageBuilder-v<version>-Windows-x64-Portable.zip`
 - `SHA256SUMS.txt`
 
+Before uploading a draft, run the new portable EXE from a fresh extraction on
+Windows as a standard user. Check `--help`, `--licenses`, and the interactive
+version banner. In the packaged EXE, run **24 → 3** on a reviewed disposable
+console fixture with a valid alias and choose a separate output folder.
+Confirm the SDK signature check succeeds and the unsigned MSIX, SHA-256,
+and verification report match the staged files. Test against disposable data;
+no VM, package install, or signing is needed for this check. Source CI does not
+substitute for this packaged EXE check.
+
 The runtime inventory must still match the pinned baseline. Starting with
 v0.4.4, the release tool accepts the exact Apache-2.0 application license,
 requires NOTICE and the unchanged prior MIT attribution, and preserves every
