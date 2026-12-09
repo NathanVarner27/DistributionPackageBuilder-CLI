@@ -42,7 +42,9 @@ jobs:
 
           $core = Join-Path $env:SCOOP 'apps/scoop/current'
           $bucket = Join-Path $env:SCOOP 'buckets/dpb/bucket'
-          New-Item -ItemType Directory -Force -Path $core, $bucket, $env:LOCALAPPDATA | Out-Null
+          $shims = Join-Path $env:SCOOP 'shims'
+          # Scoop's command discovery enumerates shims before installing an app.
+          New-Item -ItemType Directory -Force -Path $core, $bucket, $shims, $env:LOCALAPPDATA | Out-Null
           Invoke-GitChecked -C $core init --quiet
           Invoke-GitChecked -C $core fetch --quiet --depth=1 https://github.com/ScoopInstaller/Scoop.git $scoopCommit
           Invoke-GitChecked -C $core checkout --quiet --detach FETCH_HEAD
@@ -62,10 +64,16 @@ jobs:
           }
 
           $manifest = Join-Path $bucket 'dpb.json'
-          $shim = Join-Path $env:SCOOP 'shims/dpb.ps1'
+          $shim = Join-Path $shims 'dpb.ps1'
           $installed = Join-Path $env:SCOOP 'apps/dpb/current'
           function Assert-DpbVersion([string]$version) {
-            $localManifest = Get-Content -LiteralPath (Join-Path $installed 'manifest.json') -Raw | ConvertFrom-Json
+            # The pinned Scoop version writes scoop-manifest.json, not manifest.json.
+            $manifestPath = Join-Path $installed 'scoop-manifest.json'
+            if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+              $entries = (Get-ChildItem -LiteralPath (Split-Path -Parent $installed) -Force).Name -join ', '
+              throw "Scoop did not write the manifest through the current junction. App entries: $entries."
+            }
+            $localManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
             if ($localManifest.version -ne $version) { throw "Scoop did not activate $version." }
             $helpOutput = @(& pwsh -NoProfile -File $shim --help)
             if ($LASTEXITCODE -ne 0 -or ($helpOutput -join "`n") -notmatch '(?im)^usage:') {
