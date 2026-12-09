@@ -212,11 +212,13 @@ GHCR_REPO = 'NathanVarner27/DistributionPackageBuilder-CLI'
 GHCR_V044_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.4'
 GHCR_V045_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.5'
 GHCR_V046_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.6'
-GHCR_EXISTING_PACKAGE_VERSIONS = frozenset(('0.4.5', '0.4.6'))
+GHCR_V047_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.7'
+GHCR_EXISTING_PACKAGE_VERSIONS = frozenset(('0.4.5', '0.4.6', '0.4.7'))
 GHCR_WORKFLOWS = {
     '0.4.4': ('dpb-v044-ghcr.yml', GHCR_V044_APPROVAL),
     '0.4.5': ('dpb-v045-ghcr.yml', GHCR_V045_APPROVAL),
     '0.4.6': ('dpb-v046-ghcr.yml', GHCR_V046_APPROVAL),
+    '0.4.7': ('dpb-v047-ghcr.yml', GHCR_V047_APPROVAL),
 }
 
 

@@ -206,3 +206,21 @@ verifies the digest and four file hashes through authenticated readback.
 The new version tag must also resolve anonymously. Package visibility and
 earlier tags are not changed. Do not rerun after a possible upload without
 inspecting the tag and staged digest first.
+
+
+## 9. GitHub Packages: v0.4.7 file bundle
+
+After this workflow is reviewed and on `main`, select DPB 0.4.7 in a
+reviewed source checkout and open Distribution Center → **22 → 5**.
+The exact, separate approval is
+`UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.7`.
+The released v0.4.7 executable predates this upload workflow; use the reviewed
+source checkout or the corresponding manual Actions workflow on `main`.
+
+This owner-only workflow pins the public v0.4.7 tag, commit, four release
+files, and resulting OCI digest. It requires the existing public v0.4.6 digest
+and verifies that v0.4.7 is unused before staging and again before assigning
+the tag. It verifies the uploaded files by digest and confirms anonymous
+tag resolution. There is no rebuild, automatic trigger, `latest` update,
+or visibility change. If staging or tag assignment may already have happened,
+inspect the exact digest and tag before retrying.
