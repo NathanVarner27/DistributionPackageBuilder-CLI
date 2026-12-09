@@ -147,6 +147,8 @@ def parser():
     self_release = sub.add_parser('self-release', help='Prepare and review DPB locally; no upload')
     self_release.add_argument('action', choices=['prepare'])
     self_release.add_argument('--resume', help='Recheck a completed DPB-Guided folder without rebuilding')
+    self_release.add_argument('--checks', action='store_true',
+                              help='Offer local privacy, Defender and packaged smoke checks (Windows)')
     ver = sub.add_parser('verify', help='Verify saved artifact manifest + SHA-256')
     ver.add_argument('manifest')
     ai = sub.add_parser('ai', help='Manage a separate external AI adapter')
@@ -1094,8 +1096,9 @@ def main(argv=None):
             if args.repo is not None:
                 raise GPBError('This command uses its reviewed DPB source checkout; do not pass --repo.')
             try:
-                completed = (resume_local_release(VERSION, args.resume) if args.resume is not None
-                             else prepare_local_release(VERSION))
+                options = {'checks': True} if args.checks else {}
+                completed = (resume_local_release(VERSION, args.resume, **options) if args.resume is not None
+                             else prepare_local_release(VERSION, **options))
                 return 0 if completed else 1
             except (EOFError, KeyboardInterrupt):
                 print('Cancelled. This command does not upload or publish.')

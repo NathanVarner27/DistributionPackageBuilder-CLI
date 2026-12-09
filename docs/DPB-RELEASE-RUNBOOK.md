@@ -57,6 +57,21 @@ Folders from builds that did not create a receipt cannot use guided resume;
 use standalone local review for them. A receipt is not signed evidence or an
 upload approval.
 
+On Windows, add `--checks` to `self-release prepare` or to
+`self-release prepare --resume "FULL_DPB_GUIDED_FOLDER"` to offer the remaining
+local checks. The self-release menu also offers **Run remaining checks from a
+completed guided review**. After the exact-file review, type `RUN LOCAL CHECKS`
+to inspect selected private markers (including ZIP entries and the executable's
+embedded Python modules), run a Microsoft Defender custom scan, and exercise
+Copy setup and Cancel in a disposable profile. Resume does not rebuild; keep
+the original Windows build-tools folder and only use a rehearsal you built and
+trust. The four hashes are checked before each check and at the end. A failed or
+cancelled check does not invalidate the earlier local review receipt, but none
+of these checks grants upload approval. Privacy scanning is limited to selected
+markers, not proof that a file contains no private information. Defender uses
+your Windows settings; this command does not change them.
+
+
 The guided flow does not run packaged acceptance or privacy/Defender checks,
 or create a draft. Follow the remaining checks below before any separate
 upload. The standalone worker command remains available:

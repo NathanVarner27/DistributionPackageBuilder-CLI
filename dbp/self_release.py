@@ -244,6 +244,30 @@ def _guided_remaining():
     print('Still to do: packaged acceptance, private-marker review, and Defender scan. Nothing was uploaded.')
 
 
+def _run_guided_checks(repo, run_dir, assets, version, expected):
+    from .guided_checks import scan_defender, scan_private, smoke_candidate
+
+    require(sys.platform == 'win32', 'These additional checks require Windows.')
+    print('This uses the retained build tools, runs Microsoft Defender, and runs the reviewed EXE with disposable settings.')
+    print('Only select a guided folder you built and trust. Nothing is installed or published.')
+    if ask('Type RUN LOCAL CHECKS to proceed: ') != 'RUN LOCAL CHECKS':
+        print('Additional checks cancelled. The exact-file review remains complete.')
+        return False
+    for check, args in (
+        (scan_private, (assets, run_dir, repo)),
+        (scan_defender, (assets,)),
+        (smoke_candidate, (assets / _guided_names(version)[0], version)),
+    ):
+        require(_guided_hashes(assets, version) == expected,
+                'Reviewed files changed before the next check. Do not upload.')
+        check(*args)
+    require(_guided_hashes(assets, version) == expected,
+            'Reviewed files changed during the checks. Do not upload.')
+    print('PASS: Packaged smoke, private-marker review, and Defender checks passed; all four hashes still match.')
+    print('This is local evidence only, not an approval to upload or publish.')
+    return True
+
+
 def _read_guided_receipt(run_dir, version):
     path = run_dir / GUIDED_RECEIPT
     require(path.exists() or path.is_symlink(),
@@ -266,8 +290,8 @@ def _read_guided_receipt(run_dir, version):
     return commit, hashes
 
 
-def resume_local_release(version, run_dir=None):
-    """Reverify a completed local guided review without rebuilding or executing a candidate."""
+def resume_local_release(version, run_dir=None, *, checks=False):
+    """Reverify a completed local review; optional checks require separate consent."""
     checkout = _review_checkout()
     if checkout is None:
         return False
@@ -307,11 +331,13 @@ def resume_local_release(version, run_dir=None):
             'Reviewed files changed during review. Do not upload.')
     print(f'PASS: Resumed DPB v{version} from {commit}; all four reviewed hashes still match.')
     print(f'Reviewed release files: {assets}')
+    if checks:
+        return _run_guided_checks(repo, run_dir, assets, version, expected)
     _guided_remaining()
     return True
 
 
-def prepare_local_release(version):
+def prepare_local_release(version, *, checks=False):
     """Guide a local DPB build directly into the existing exact-file reviewer."""
     inputs = _build_inputs(version)
     if inputs is None:
@@ -345,6 +371,8 @@ def prepare_local_release(version):
     print(f'PASS: Build and exact-file review complete for DPB v{version}.')
     print(f'Reviewed release files: {assets}')
     print(f'Folder to resume later: {run_dir}')
+    if checks:
+        return _run_guided_checks(repo, run_dir, assets, version, hashes)
     _guided_remaining()
     return True
 

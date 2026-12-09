@@ -1101,9 +1101,13 @@ def dpb_self_release_menu(profile):
             print(f'GitHub Packages upload unavailable for DPB {version}: no reviewed workflow is configured for this version.')
         choices.append(('prepare','Guided local build and exact-file review (Windows source checkout)'))
         choices.append(('resume','Resume a completed guided review without rebuilding (source checkout)'))
+        choices.append(('checks','Run remaining checks from a completed guided review (Windows source checkout)'))
         choice=choose(choices)
         if choice is None:return None
         if choice=='plan':return dpb_release_path(profile)
+        if choice=='checks':
+            resume_local_release(version, checks=True)
+            continue
         action={'build':build_local_release,'assets':review_local_release,'draft':github_draft_release,
                 'ghcr':github_packages_release,'prepare':prepare_local_release,'resume':resume_local_release}[choice]
         action(profile['meta']['version'])
