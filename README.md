@@ -12,7 +12,7 @@ Distribution Package Builder (DPB) is a local-first release preparation tool wit
 2. Extract the ZIP. Keep the quick-start and license notices with the executable. The portable EXE is **unsigned**, is not an installer, and requires the separately installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 3. Launch the EXE. Choose **25 → Distribution Center**, then select or add your application and exact version. Choose **19** in Distribution Center for a walkthrough.
 
-The release page also has a standalone EXE, the exact reviewed source ZIP, and checksums. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli) still offers the v0.4.6 file bundle (`ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.6`), not a runnable container. For v0.4.7, use GitHub Releases. GitHub Releases is the main download channel.
+The release page also has a standalone EXE, the exact reviewed source ZIP, and checksums. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli) also offers the v0.4.7 release files as a bundle (`ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.7`), not a runnable container. GitHub Releases is the main download channel.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip'
@@ -77,7 +77,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.4.7 is available on GitHub Releases and through this project’s Scoop bucket. GitHub Packages still offers v0.4.6. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.4.7 is available on GitHub Releases, through this project’s Scoop bucket, and as a file bundle on GitHub Packages. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.
