@@ -4,18 +4,18 @@
 
 Distribution Package Builder (DPB) is a local-first release preparation tool with numbered terminal menus. It helps you inspect a project, build supported artifacts, verify checksums, and keep files, listing details, and distribution status together for each version. It is designed for people who need a repeatable release process without handing over the decision to publish.
 
-[**Download v0.4.6 for Windows x64: portable ZIP**](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.6/DistributionPackageBuilder-v0.4.6-Windows-x64-Portable.zip)
+[**Download v0.4.7 for Windows x64: portable ZIP**](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.7/DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip)
 
 ## Get started
 
-1. Download the portable ZIP and compare its SHA-256 with `SHA256SUMS.txt` on the [v0.4.6 release page](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.6).
+1. Download the portable ZIP and compare its SHA-256 with `SHA256SUMS.txt` on the [v0.4.7 release page](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7).
 2. Extract the ZIP. Keep the quick-start and license notices with the executable. The portable EXE is **unsigned**, is not an installer, and requires the separately installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 3. Launch the EXE. Choose **25 → Distribution Center**, then select or add your application and exact version. Choose **19** in Distribution Center for a walkthrough.
 
-The release page also has a standalone EXE, the exact reviewed source ZIP, and checksums. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli) hosts versioned file bundles, not runnable containers. Check the package page for available versions. GitHub Releases is the main download channel.
+The release page also has a standalone EXE, the exact reviewed source ZIP, and checksums. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli) still offers the v0.4.6 file bundle (`ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.6`), not a runnable container. For v0.4.7, use GitHub Releases. GitHub Releases is the main download channel.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\DistributionPackageBuilder-v0.4.6-Windows-x64-Portable.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip'
 ```
 
 ### Install with Scoop (Windows x64)
@@ -77,7 +77,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.4.6 is publicly available on GitHub Releases. GitHub Packages is a separate channel with its own version tags. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.4.7 is publicly available on GitHub Releases. This project’s Scoop bucket and GitHub Packages still offer v0.4.6. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.
@@ -123,7 +123,7 @@ Use `dbp` for new scripts. The older `gpb` command and Python import are compati
 - [Distribution Center guide](DBP-DISTRIBUTION-CENTER.md)
 - [Maintainer release runbook](docs/DPB-RELEASE-RUNBOOK.md)
 - [Safety and limitations](docs/SAFETY_AND_LIMITATIONS.md)
-- [v0.4.6 release notes](RELEASE_NOTES-v0.4.6.md)
+- [v0.4.7 release notes](RELEASE_NOTES-v0.4.7.md)
 
 ## License
 
