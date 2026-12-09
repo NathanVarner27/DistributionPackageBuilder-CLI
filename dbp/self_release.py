@@ -277,12 +277,22 @@ def resume_local_release(version, run_dir=None):
         if run_dir is None:
             return False
     run_dir = Path(run_dir)
-    require(run_dir.is_absolute() and not str(run_dir).startswith(('\\\\', '//')),
+    require(run_dir.is_absolute() and '..' not in run_dir.parts and not str(run_dir).startswith(('\\\\', '//')),
             'Choose a full path to a local guided review folder.')
-    require(run_dir.name.startswith('DPB-Guided-') and _ordinary_directory(run_dir),
-            'Select the ordinary DPB-Guided folder, not ReleaseAssets or a redirected folder.')
-    require(run_dir.resolve(strict=True) == run_dir,
-            'Choose the full resolved local path, not a redirected folder.')
+    require(run_dir.name.startswith('DPB-Guided-'),
+            'Select the ordinary DPB-Guided folder, not ReleaseAssets.')
+    try:
+        # Windows can expand a short path without traversing a redirect. Check
+        # each original component for links/reparse points before resolving it.
+        for component in (*reversed(run_dir.parents), run_dir):
+            if component != component.parent:
+                require(_ordinary_directory(component), 'The guided review path contains a redirected folder.')
+        resolved = run_dir.resolve(strict=True)
+    except (OSError, RuntimeError) as err:
+        raise CenterError('Choose an existing, accessible guided review folder.') from err
+    require(not str(resolved).startswith(('\\\\', '//')),
+            'Choose a local guided review folder, not a network share.')
+    run_dir = resolved
     commit, expected = _read_guided_receipt(run_dir, version)
     assets = _guided_assets(run_dir, has_receipt=True)
     require(assets is not None, 'The saved review files are missing.')

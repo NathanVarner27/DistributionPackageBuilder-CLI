@@ -14,7 +14,7 @@ class GuidedReleaseTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve(strict=True)
         self.repo = self.root / 'source'
         self.repo.mkdir()
         self.output = self.root / 'out'
@@ -153,6 +153,32 @@ class GuidedReleaseTests(unittest.TestCase):
                                        self.version, ('--local-review',))
         launch.assert_not_called()
         self.assertEqual(path.read_bytes(), before)
+
+    def test_resume_rejects_redirected_ancestor_before_reading_receipt(self):
+        run_dir, _ = self.completed_review()
+        ordinary = release._ordinary_directory
+        with patch.object(release, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(release, '_ordinary_directory',
+                             side_effect=lambda path: path != self.output and ordinary(path)), \
+                patch.object(release, '_read_guided_receipt') as read:
+            with self.assertRaisesRegex(dc.CenterError, 'path contains a redirected folder'):
+                release.resume_local_release(self.version, run_dir)
+        read.assert_not_called()
+
+    def test_resume_accepts_normalized_local_directory(self):
+        run_dir, assets = self.completed_review()
+        # Simulate a harmless spelling difference like Windows short-name
+        # expansion while keeping the supplied path a real ordinary directory.
+        alias = run_dir.with_name('DPB-Guided-alias')
+        alias.mkdir()
+        with patch.object(release, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(type(alias), 'resolve', autospec=True, return_value=run_dir) as resolve, \
+                patch.object(release, 'checked_worker_files', return_value=self.review_files), \
+                patch.object(release, '_run_draft_worker', return_value=0) as review, redirect_stdout(StringIO()):
+            self.assertTrue(release.resume_local_release(self.version, alias))
+        resolve.assert_called_once_with(alias, strict=True)
+        review.assert_called_once_with((self.repo, self.commit, assets, self.review_files),
+                                       self.version, ('--local-review',))
 
     def test_resume_modified_file_stops_before_review_or_build(self):
         run_dir, assets = self.completed_review()
