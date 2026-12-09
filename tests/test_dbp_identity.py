@@ -12,7 +12,7 @@ from dbp.settings import recent_repo, remember_repo, settings_path
 
 class DBPIdentityTests(unittest.TestCase):
     def test_title(self):
-        self.assertEqual(VERSION, '0.4.7')
+        self.assertEqual(VERSION, '0.5.0')
         self.assertIn('Distribution Package Builder', BANNER)
         self.assertEqual(dbp.__version__, VERSION)
     def test_legacy_import_alias(self):

@@ -123,6 +123,7 @@ Use `dbp` for new scripts. The older `gpb` command and Python import are compati
 - [Distribution Center guide](DBP-DISTRIBUTION-CENTER.md)
 - [Maintainer release runbook](docs/DPB-RELEASE-RUNBOOK.md)
 - [Safety and limitations](docs/SAFETY_AND_LIMITATIONS.md)
+- [Source release notes](RELEASE_NOTES.md)
 - [v0.4.7 release notes](RELEASE_NOTES-v0.4.7.md)
 
 ## License
