@@ -28,7 +28,7 @@ scoop install dpb/dpb
 dpb --help
 ```
 
-This repository hosts the [DPB Scoop manifest](bucket/dpb.json). The Scoop manifest installs **v0.4.6** from the checksummed portable ZIP on GitHub Releases. If you already installed an earlier version from this bucket, refresh your buckets with `scoop update`, then run `scoop update dpb`. This is the project's own bucket, not a Scoop Extras listing. To remove DPB, run `scoop uninstall dpb`.
+This repository hosts the [DPB Scoop manifest](bucket/dpb.json). The Scoop manifest installs **v0.4.7** from the checksummed portable ZIP on GitHub Releases. If you already installed an earlier version from this bucket, refresh your buckets with `scoop update`, then run `scoop update dpb`. This is the project's own bucket, not a Scoop Extras listing. To remove DPB, run `scoop uninstall dpb`.
 
 ## What you can do
 
@@ -77,7 +77,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.4.7 is publicly available on GitHub Releases. This project’s Scoop bucket and GitHub Packages still offer v0.4.6. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.4.7 is available on GitHub Releases and through this project’s Scoop bucket. GitHub Packages still offers v0.4.6. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.
