@@ -46,10 +46,20 @@ downloads or EXE tests. The exact-file reviewer runs locally on only the
 assets from that build. If the build is cancelled or the review fails, do
 not use an older candidate as the result of this run.
 
-This guided command stops after exact-file review. It does not resume a
-prior build, run packaged acceptance or privacy/Defender checks, or create
-a draft. Follow the remaining checks below before any separate upload.
-The standalone worker command remains available:
+After a successful review the command prints the `DPB-Guided-…` folder
+and saves `Guided-Review.json` there (outside `ReleaseAssets`). To recheck it
+without rebuilding, run `py -3.14 -m dbp self-release prepare --resume "FULL_DPB_GUIDED_FOLDER"`
+or choose **Resume a completed guided review without rebuilding** under **22**.
+Use the reviewed Windows source checkout matching the candidate version. This
+verifies all four hashes against the saved local receipt and repeats exact-file
+review at the recorded commit. Missing or changed files stop the operation.
+Folders from builds that did not create a receipt cannot use guided resume;
+use standalone local review for them. A receipt is not signed evidence or an
+upload approval.
+
+The guided flow does not run packaged acceptance or privacy/Defender checks,
+or create a draft. Follow the remaining checks below before any separate
+upload. The standalone worker command remains available:
 
 
 Wait for the CI result to say `completed` and `success` for your commit, then run:

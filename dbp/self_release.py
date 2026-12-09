@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from .distribution_center import CenterError, ask, choose, prompt_path, require
-from .static_tools import regular
+from .static_tools import regular, sha
 
 
 WORKER_DIR = 'scripts/release_prep'
@@ -18,6 +18,8 @@ WORKER = 'Prepare-DistributionPackageBuilderRelease.py'
 WORKER_FILES = (WORKER, 'release_assets.py', 'inventory_probe.py')
 DRAFT_DIR = 'scripts/draft_release'
 DRAFT_WORKER = 'Prepare-DistributionPackageBuilderDraft.py'
+GUIDED_RECEIPT = 'Guided-Review.json'
+GUIDED_SCHEMA = 'dpb-guided-review-v1'
 
 
 def supported_build_python():
@@ -190,11 +192,11 @@ def _ordinary_directory(path):
     return stat.S_ISDIR(info.st_mode) and not getattr(info, 'st_file_attributes', 0) & 0x400
 
 
-def _guided_assets(run_dir):
-    # This is an empty, private per-run directory created by us. Never search
+def _guided_assets(run_dir, *, has_receipt=False):
+    # This is a dedicated per-run directory. Never search
     # the user's output directory or parse a filesystem path from worker logs.
     require(_ordinary_directory(run_dir), 'The guided output folder was redirected. Stop and review.')
-    children = list(run_dir.iterdir())
+    children = [path for path in run_dir.iterdir() if not has_receipt or path.name != GUIDED_RECEIPT]
     if not children:
         return None
     require(len(children) == 1 and children[0].name.startswith('DPB-Release-Review-')
@@ -206,6 +208,97 @@ def _guided_assets(run_dir):
         return None
     require(_ordinary_directory(assets), 'ReleaseAssets was redirected. Stop and review.')
     return assets
+
+
+def _guided_names(version):
+    require(re.fullmatch(r'(?:0|[1-9][0-9]{0,4})(?:\.(?:0|[1-9][0-9]{0,4})){2}', version),
+            'Expected an exact three-part DPB version.')
+    return (f'Distribution-Package-Builder-v{version}-Windows-x64.exe',
+            f'DistributionPackageBuilder-v{version}-Source.zip',
+            f'DistributionPackageBuilder-v{version}-Windows-x64-Portable.zip',
+            'SHA256SUMS.txt')
+
+
+def _guided_hashes(assets, version):
+    names = _guided_names(version)
+    require(_ordinary_directory(assets), 'ReleaseAssets was redirected. Stop and review.')
+    require({path.name for path in assets.iterdir()} == set(names),
+            'Expected exactly the four reviewed release files.')
+    result = {}
+    for name in names:
+        path = assets / name
+        size = regular(path).st_size
+        limit = 65_536 if name == 'SHA256SUMS.txt' else 125 * 1024**2
+        require(0 < size <= limit, f'Unexpected file size: {name}.')
+        result[name] = sha(path)
+    return result
+
+
+def _guided_review(repo, commit, assets, review_files, version):
+    print('Running exact-file review locally, without contacting GitHub.')
+    require(_run_draft_worker((repo, commit, assets, review_files), version, ('--local-review',)) == 0,
+            'Exact-file review failed. Do not upload these files.')
+
+
+def _guided_remaining():
+    print('Still to do: packaged acceptance, private-marker review, and Defender scan. Nothing was uploaded.')
+
+
+def _read_guided_receipt(run_dir, version):
+    path = run_dir / GUIDED_RECEIPT
+    require(path.exists() or path.is_symlink(),
+            'No guided review receipt. Use a folder from a completed guided build with resume support.')
+    require(regular(path).st_size <= 4096, 'Guided review receipt is too large.')
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (ValueError, RecursionError) as err:
+        raise CenterError('Guided review receipt is not valid JSON.') from err
+    require(isinstance(data, dict) and set(data) == {'schema', 'version', 'commit', 'sha256'}
+            and data['schema'] == GUIDED_SCHEMA, 'Unrecognized guided review receipt.')
+    require(data['version'] == version, 'Guided review receipt version does not match the selected release.')
+    commit = data['commit']
+    hashes = data['sha256']
+    require(isinstance(commit, str) and re.fullmatch(r'[0-9a-f]{40}', commit),
+            'Guided review receipt has an invalid commit.')
+    require(isinstance(hashes, dict) and set(hashes) == set(_guided_names(version))
+            and all(isinstance(h, str) and re.fullmatch(r'[0-9a-f]{64}', h) for h in hashes.values()),
+            'Guided review receipt has invalid file hashes.')
+    return commit, hashes
+
+
+def resume_local_release(version, run_dir=None):
+    """Reverify a completed local guided review without rebuilding or executing a candidate."""
+    checkout = _review_checkout()
+    if checkout is None:
+        return False
+    repo, git = checkout
+    if run_dir is None:
+        run_dir = prompt_path('Completed DPB-Guided review folder', directory=True)
+        if run_dir is None:
+            return False
+    run_dir = Path(run_dir)
+    require(run_dir.is_absolute() and not str(run_dir).startswith(('\\\\', '//')),
+            'Choose a full path to a local guided review folder.')
+    require(run_dir.name.startswith('DPB-Guided-') and _ordinary_directory(run_dir),
+            'Select the ordinary DPB-Guided folder, not ReleaseAssets or a redirected folder.')
+    require(run_dir.resolve(strict=True) == run_dir,
+            'Choose the full resolved local path, not a redirected folder.')
+    commit, expected = _read_guided_receipt(run_dir, version)
+    assets = _guided_assets(run_dir, has_receipt=True)
+    require(assets is not None, 'The saved review files are missing.')
+    require(_guided_hashes(assets, version) == expected,
+            'Reviewed files changed. Stop and review; do not upload.')
+    try:
+        review_files = checked_worker_files(git, repo, commit, version, DRAFT_DIR, (DRAFT_WORKER,))
+    except subprocess.TimeoutExpired as err:
+        raise CenterError('Git did not finish checking the local review tool.') from err
+    _guided_review(repo, commit, assets, review_files, version)
+    require(_guided_hashes(assets, version) == expected,
+            'Reviewed files changed during review. Do not upload.')
+    print(f'PASS: Resumed DPB v{version} from {commit}; all four reviewed hashes still match.')
+    print(f'Reviewed release files: {assets}')
+    _guided_remaining()
+    return True
 
 
 def prepare_local_release(version):
@@ -231,12 +324,18 @@ def prepare_local_release(version):
     if assets is None:
         print('No release assets were produced. Exact-file review did not run. Nothing was uploaded.')
         return False
-    print('Running exact-file review locally, without contacting GitHub.')
-    require(_run_draft_worker((repo, commit, assets, review_files), version, ('--local-review',)) == 0,
-            'Exact-file review failed. Do not upload these files.')
+    hashes = _guided_hashes(assets, version)
+    _guided_review(repo, commit, assets, review_files, version)
+    require(_guided_hashes(assets, version) == hashes,
+            'Reviewed files changed during review. Do not upload.')
+    receipt = {'schema': GUIDED_SCHEMA, 'version': version, 'commit': commit, 'sha256': hashes}
+    with (run_dir / GUIDED_RECEIPT).open('x', encoding='utf-8') as stream:
+        json.dump(receipt, stream, indent=2)
+        stream.write('\n')
     print(f'PASS: Build and exact-file review complete for DPB v{version}.')
     print(f'Reviewed release files: {assets}')
-    print('Still to do: packaged acceptance, private-marker review, and Defender scan. Nothing was uploaded.')
+    print(f'Folder to resume later: {run_dir}')
+    _guided_remaining()
     return True
 
 

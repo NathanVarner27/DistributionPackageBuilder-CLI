@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -29,6 +30,8 @@ class GuidedReleaseTests(unittest.TestCase):
     def create_assets(self, run_dir):
         assets = run_dir / 'DPB-Release-Review-fixture' / 'ReleaseAssets'
         assets.mkdir(parents=True)
+        for name in release._guided_names(self.version):
+            (assets / name).write_bytes(name.encode('utf-8'))
         return assets
 
     def run_fixture(self, simulate, approval='VERIFY BUILD', v=0):
@@ -119,3 +122,91 @@ class GuidedReleaseTests(unittest.TestCase):
                 release.prepare_local_release(self.version)
         ask.assert_not_called()
         launch.assert_not_called()
+
+    def completed_review(self):
+        ok, _, build, _, _ = self.run_fixture(lambda *a: self.create_assets(a[-1]))
+        self.assertTrue(ok)
+        run_dir = build.call_args.args[-1]
+        return run_dir, release._guided_assets(run_dir, has_receipt=True)
+
+    def test_success_records_exact_commit_and_four_hashes(self):
+        run_dir, assets = self.completed_review()
+        receipt = json.loads((run_dir / release.GUIDED_RECEIPT).read_text(encoding='utf-8'))
+        self.assertEqual(receipt, {
+            'schema': release.GUIDED_SCHEMA, 'version': self.version, 'commit': self.commit,
+            'sha256': release._guided_hashes(assets, self.version),
+        })
+        self.assertFalse((assets / release.GUIDED_RECEIPT).exists())
+
+    def test_resume_revalidates_review_without_rebuilding_or_rewriting(self):
+        run_dir, assets = self.completed_review()
+        path = run_dir / release.GUIDED_RECEIPT
+        before = path.read_bytes()
+        with patch.object(release, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(release, 'checked_worker_files', return_value=self.review_files) as pin, \
+                patch.object(release, '_run_draft_worker', return_value=0) as review, \
+                patch.object(release, 'launch_worker') as launch, redirect_stdout(StringIO()):
+            self.assertTrue(release.resume_local_release(self.version, run_dir))
+        pin.assert_called_once_with('git', self.repo, self.commit, self.version,
+                                    release.DRAFT_DIR, (release.DRAFT_WORKER,))
+        review.assert_called_once_with((self.repo, self.commit, assets, self.review_files),
+                                       self.version, ('--local-review',))
+        launch.assert_not_called()
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_resume_modified_file_stops_before_review_or_build(self):
+        run_dir, assets = self.completed_review()
+        (assets / 'SHA256SUMS.txt').write_bytes(b'changed')
+        with patch.object(release, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(release, 'checked_worker_files') as pin, \
+                patch.object(release, '_run_draft_worker') as review, patch.object(release, 'launch_worker') as launch:
+            with self.assertRaisesRegex(dc.CenterError, 'Reviewed files changed'):
+                release.resume_local_release(self.version, run_dir)
+        pin.assert_not_called()
+        review.assert_not_called()
+        launch.assert_not_called()
+
+    def test_resume_legacy_folder_has_no_receipt_and_cannot_build(self):
+        run_dir = self.output / 'DPB-Guided-old'
+        self.create_assets(run_dir)
+        with patch.object(release, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(release, '_run_draft_worker') as review, patch.object(release, 'launch_worker') as launch:
+            with self.assertRaisesRegex(dc.CenterError, 'No guided review receipt'):
+                release.resume_local_release(self.version, run_dir)
+        review.assert_not_called()
+        launch.assert_not_called()
+
+    def test_resume_wrong_version_or_invalid_receipt_never_continues(self):
+        run_dir, _ = self.completed_review()
+        with patch.object(release, '_review_checkout', return_value=(self.repo, 'git')), \
+                patch.object(release, '_run_draft_worker') as review:
+            with self.assertRaisesRegex(dc.CenterError, 'receipt version does not match'):
+                release.resume_local_release('0.4.8', run_dir)
+            (run_dir / release.GUIDED_RECEIPT).write_text('[]', encoding='utf-8')
+            with self.assertRaisesRegex(dc.CenterError, 'Unrecognized guided review receipt'):
+                release.resume_local_release(self.version, run_dir)
+        review.assert_not_called()
+
+    def test_build_does_not_record_receipt_if_files_change_during_review(self):
+        def changed(inputs, *_):
+            (inputs[2] / 'SHA256SUMS.txt').write_bytes(b'changed after build')
+            return 0
+        with patch.object(release, '_build_inputs', return_value=self.inputs), \
+                patch.object(release, 'checked_worker_files', return_value=self.review_files), \
+                patch.object(release, 'ask', return_value='VERIFY BUILD'), \
+                patch.object(release, 'launch_worker', side_effect=lambda *a: self.create_assets(a[-1])), \
+                patch.object(release, '_run_draft_worker', side_effect=changed), redirect_stdout(StringIO()):
+            with self.assertRaisesRegex(dc.CenterError, 'changed during review'):
+                release.prepare_local_release(self.version)
+        self.assertFalse(list(self.output.rglob(release.GUIDED_RECEIPT)))
+
+    def test_cli_and_menu_resume_same_flow(self):
+        profile = {'meta': {'name': 'Distribution Package Builder', 'version': self.version}}
+        with patch.object(release, 'resume_local_release', return_value=True) as review, \
+                patch.object(release, 'prepare_local_release') as build, \
+                patch('builtins.input', side_effect=['7', '0']), redirect_stdout(StringIO()):
+            self.assertEqual(cli.main(['self-release', 'prepare', '--resume', str(self.output)]), 0)
+            self.assertIsNone(dc.dpb_self_release_menu(profile))
+        self.assertEqual([c.args for c in review.call_args_list],
+                         [(cli.VERSION, str(self.output)), (self.version,)])
+        build.assert_not_called()
