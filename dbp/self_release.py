@@ -4,6 +4,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -108,7 +109,7 @@ def _enter_local_path(label, *, directory=False, outside=None):
             print(f'{why} Try again, or press Enter to go back.')
 
 
-def build_local_release(version):
+def _build_inputs(version):
     if not supported_build_python():
         print('Start DPB from its reviewed source checkout using CPython 3.14.10 x64 on Windows. '
               'The installed portable EXE cannot run this build step.')
@@ -128,6 +129,14 @@ def build_local_release(version):
     output = _enter_local_path('Existing parent folder for local release candidates', directory=True, outside=repo)
     if output is None:
         return
+    return repo, git, commit, files, baseline, output
+
+
+def build_local_release(version):
+    inputs = _build_inputs(version)
+    if inputs is None:
+        return
+    repo, _, commit, files, baseline, output = inputs
     print(f'Local DPB {version} build from {commit}. CI verification contacts GitHub.')
     print('The worker asks separately before downloading pinned build tools. No upload or install.')
     if ask('Type VERIFY BUILD to start release preflight: ') != 'VERIFY BUILD':
@@ -174,6 +183,61 @@ def _run_draft_worker(inputs, version, flags):
             '--assets', str(assets), '--version', version, '--commit', commit, *flags,
         ], cwd=repo)
     return result.returncode
+
+
+def _ordinary_directory(path):
+    info = path.lstat()
+    return stat.S_ISDIR(info.st_mode) and not getattr(info, 'st_file_attributes', 0) & 0x400
+
+
+def _guided_assets(run_dir):
+    # This is an empty, private per-run directory created by us. Never search
+    # the user's output directory or parse a filesystem path from worker logs.
+    require(_ordinary_directory(run_dir), 'The guided output folder was redirected. Stop and review.')
+    children = list(run_dir.iterdir())
+    if not children:
+        return None
+    require(len(children) == 1 and children[0].name.startswith('DPB-Release-Review-')
+            and _ordinary_directory(children[0]), 'Unexpected build output. Stop and review.')
+    assets = children[0] / 'ReleaseAssets'
+    # The existing builder exits successfully on cancellation, but publishes no
+    # local ReleaseAssets directory. Do not run a review or report success.
+    if not assets.exists() and not assets.is_symlink():
+        return None
+    require(_ordinary_directory(assets), 'ReleaseAssets was redirected. Stop and review.')
+    return assets
+
+
+def prepare_local_release(version):
+    """Guide a local DPB build directly into the existing exact-file reviewer."""
+    inputs = _build_inputs(version)
+    if inputs is None:
+        return False
+    repo, git, commit, files, baseline, output = inputs
+    try:
+        review_files = checked_worker_files(git, repo, commit, version, DRAFT_DIR, (DRAFT_WORKER,))
+    except subprocess.TimeoutExpired as err:
+        raise CenterError('Git did not finish checking the local review tool.') from err
+    print(f'Prepare DPB v{version} locally from {commit}.')
+    print(f'Baseline ZIP: {baseline}\nOutput parent: {output}')
+    print('Preflight checks GitHub CI. The build worker asks again before downloads and EXE tests.')
+    print('This action cannot upload, publish, sign, or install the candidate.')
+    if ask('Type VERIFY BUILD to start release preflight: ') != 'VERIFY BUILD':
+        print('Cancelled. The release build did not start.')
+        return False
+    run_dir = Path(tempfile.mkdtemp(prefix='DPB-Guided-', dir=output))
+    launch_worker(files, repo, commit, baseline, run_dir)
+    assets = _guided_assets(run_dir)
+    if assets is None:
+        print('No release assets were produced. Exact-file review did not run. Nothing was uploaded.')
+        return False
+    print('Running exact-file review locally, without contacting GitHub.')
+    require(_run_draft_worker((repo, commit, assets, review_files), version, ('--local-review',)) == 0,
+            'Exact-file review failed. Do not upload these files.')
+    print(f'PASS: Build and exact-file review complete for DPB v{version}.')
+    print(f'Reviewed release files: {assets}')
+    print('Still to do: packaged acceptance, private-marker review, and Defender scan. Nothing was uploaded.')
+    return True
 
 
 def review_local_release(version):

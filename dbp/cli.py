@@ -144,6 +144,8 @@ def parser():
     build.add_argument('format', choices=['zip','npm'])
     build.add_argument('--out', required=True, help='Artifact output directory outside repository')
     build.add_argument('--approve', action='store_true', help='Acknowledge explicit local build authorization')
+    self_release = sub.add_parser('self-release', help='Prepare and review DPB locally; no upload')
+    self_release.add_argument('action', choices=['prepare'])
     ver = sub.add_parser('verify', help='Verify saved artifact manifest + SHA-256')
     ver.add_argument('manifest')
     ai = sub.add_parser('ai', help='Manage a separate external AI adapter')
@@ -1086,6 +1088,15 @@ def main(argv=None):
     try:
         if args.command is None:
             return menu(activity)
+        if args.command == 'self-release':
+            from .self_release import prepare_local_release
+            if args.repo is not None:
+                raise GPBError('This command uses its reviewed DPB source checkout; do not pass --repo.')
+            try:
+                return 0 if prepare_local_release(VERSION) else 1
+            except (EOFError, KeyboardInterrupt):
+                print('Cancelled. This command does not upload or publish.')
+                return 1
         if args.command == 'ndlog-check':
             recorded = activity.event('TASK_COMPLETED', 'DBP integration smoke test')
             as_pretty({'recording': activity.recording, 'event_recorded': recorded})

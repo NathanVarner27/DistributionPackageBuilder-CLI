@@ -1086,7 +1086,7 @@ def dpb_self_release_menu(profile):
         print('Select or add a Distribution Package Builder release with option 11 first.')
         return None
     from .self_release import (GHCR_WORKFLOWS, build_local_release, github_draft_release,
-                               github_packages_release, review_local_release)
+                               github_packages_release, prepare_local_release, review_local_release)
     version=profile['meta']['version']
     while True:
         print('\nDPB self-release | '+version)
@@ -1098,10 +1098,12 @@ def dpb_self_release_menu(profile):
             choices.append(('ghcr',f'Upload the reviewed v{version} files to GitHub Packages'))
         else:
             print(f'GitHub Packages upload unavailable for DPB {version}: no reviewed workflow is configured for this version.')
+        choices.append(('prepare','Guided local build and exact-file review (Windows source checkout)'))
         choice=choose(choices)
         if choice is None:return None
         if choice=='plan':return dpb_release_path(profile)
-        action={'build':build_local_release,'assets':review_local_release,'draft':github_draft_release,'ghcr':github_packages_release}[choice]
+        action={'build':build_local_release,'assets':review_local_release,'draft':github_draft_release,
+                'ghcr':github_packages_release,'prepare':prepare_local_release}[choice]
         action(profile['meta']['version'])
 
 

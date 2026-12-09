@@ -37,6 +37,21 @@ Do not republish the baseline or substitute a different ZIP.
 
 ## 2. Build locally and review
 
+From a reviewed Windows source checkout with CPython 3.14.10 x64, run
+`py -3.14 -m dbp self-release prepare` or choose **Guided local build and
+exact-file review** under Distribution Center → **22**. It prompts once for
+the tested commit, verified baseline ZIP, and output parent. The existing
+build worker checks CI and still requires `BUILD RELEASE` before tool
+downloads or EXE tests. The exact-file reviewer runs locally on only the
+assets from that build. If the build is cancelled or the review fails, do
+not use an older candidate as the result of this run.
+
+This guided command stops after exact-file review. It does not resume a
+prior build, run packaged acceptance or privacy/Defender checks, or create
+a draft. Follow the remaining checks below before any separate upload.
+The standalone worker command remains available:
+
+
 Wait for the CI result to say `completed` and `success` for your commit, then run:
 
 ```powershell
