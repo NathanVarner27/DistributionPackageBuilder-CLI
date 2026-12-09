@@ -4,6 +4,8 @@ From DBP's main menu, choose **25. Distribution Center**, then select the applic
 
 If you are adding a release, enter its application name and exact version before using the numbered Distribution Center menu. Press Enter at either field to cancel. If the application name contains only digits, DBP asks you to confirm it before saving.
 
+If the application already has a saved version, start blank or choose a version to copy. Review the proposed channel tags and versions, then type `COPY SETUP` to save locally. For tags or Scoop refs DBP cannot safely infer, enter the exact value or skip the channel. The new release starts without notes, attached files, channel URLs, submission or review details, or saved public checks. Review the copied listing text and fill in any version-specific details before running option 16.
+
 - **Set up an individual channel:** Use option 3 to enter a public repository, package, or product identifier and its exact version.
 - **Set up several channels from a file:** Use option 21 to open a DBP status or settings CSV. Review the proposed changes and what the file did not include. Export Markdown feedback without changing settings, or confirm `APPLY CSV` to fill in missing settings and export the feedback. Conflicting saved settings are kept. A status CSV may not contain all identifiers or listing details.
 - **Keep a reusable copy:** Option 8 exports a status table plus `Distribution-Settings.csv`, which records exact channel settings and listing fields. Keep the settings file private. The import does not restore local file attachments or treat imported history as a new public check.

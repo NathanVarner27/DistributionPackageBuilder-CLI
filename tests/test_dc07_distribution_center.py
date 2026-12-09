@@ -187,7 +187,7 @@ class Workspace(unittest.TestCase):
 
     def test_new_version_is_separate_profile(self):
         d.save({'one':self.p})
-        with patch('builtins.input',side_effect=['2','Demo','2.0','0']),contextlib.redirect_stdout(io.StringIO()):
+        with patch('builtins.input',side_effect=['2','Demo','2.0','1','0']),contextlib.redirect_stdout(io.StringIO()):
             d.menu()
         data=d.load()
         self.assertEqual(len(data),2)

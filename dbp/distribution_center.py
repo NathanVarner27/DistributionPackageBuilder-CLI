@@ -602,6 +602,76 @@ def application_field(prompt, validate):
             print(err)
 
 
+def copy_channel_version(key, saved, old_version, new_version):
+    """Suggest a new channel version only when the prior naming rule is clear."""
+    if key == 'store':
+        if re.fullmatch(r'[0-9]+(?:\.[0-9]+){2}', new_version):
+            if not saved or saved == old_version + '.0':
+                return release(new_version + '.0')
+        return None
+    if not saved:
+        if key == 'github' and not new_version.startswith(('v', 'V')):
+            return release('v' + new_version)
+        return new_version
+    if saved == old_version:
+        return new_version
+    if saved[:1] in ('v', 'V') and saved[1:] == old_version:
+        return new_version if new_version.startswith(('v', 'V')) else release(saved[0] + new_version)
+    return None
+
+
+def preview_version_copy(source, name, version):
+    """Build a fresh profile from an allowlist; never copy evidence or paths."""
+    old_version = release(source['meta']['version'])
+    meta = {'name': name, 'version': version}
+    for field, _, cap in FIELDS:
+        if field in ('name', 'version', 'notes'):
+            continue
+        value = clean(source['meta'].get(field, ''), cap)
+        if value:
+            if field in LINK_FIELDS:
+                public_link(value)
+            meta[field] = value
+
+    channels = {}
+    print(f'Copy setup from {old_version} to {version}.')
+    for key, (label, _, _) in CHANNELS.items():
+        old = source['channels'].get(key, {})
+        ident = clean(old.get('id', ''), 205)
+        if key == 'file' or not ident:
+            continue
+        new = copy_channel_version(key, old.get('version', ''), old_version, version)
+        if new is None:
+            new = application_field(f'{label} exact new version or tag (Enter skips channel): ', release)
+            if not new:
+                continue
+        channel = {'id': ident, 'version': new}
+        if key == 'scoop':
+            channel['package'] = word(old.get('package') or pair(ident).rsplit('/', 1)[-1])
+            ref = old.get('ref') or 'main'
+            if ref not in ('main', 'master'):
+                ref = application_field('Scoop branch or tag for the new version (Enter skips channel): ', relative)
+                if not ref:
+                    continue
+            channel['ref'] = ref
+        channels[key] = channel
+
+    print(f'\nNew release: {name} {version}')
+    copied = [label for field, label, _ in FIELDS if field not in ('name', 'version') and field in meta]
+    print('Listing fields to copy: ' + (', '.join(copied) if copied else 'none'))
+    for key, channel in channels.items():
+        extra = f" | {channel['package']} on {channel['ref']}" if key == 'scoop' else ''
+        print(f"  {CHANNELS[key][0]}: {channel['id']} | {channel['version']}{extra}")
+    if not channels:
+        print('No channel setup to copy.')
+    print('Release notes, channel links, review numbers, exact file names, attached files, and saved statuses stay with the old version.')
+    print('Review copied listing text for old version references. No checks, uploads, or submissions run here.')
+    if ask('Type COPY SETUP to save this new release locally (Enter cancels): ') != 'COPY SETUP':
+        print('Cancelled. No release was saved.')
+        return None
+    return {'meta': meta, 'channels': channels, 'artifacts': []}
+
+
 def new_application(data):
     print('Enter the application name and release version, not menu numbers.')
     name=application_field('Application name (Enter to cancel): ', clean)
@@ -617,7 +687,33 @@ def new_application(data):
         if ask('Type SAVE RELEASE if this is the actual name, or press Enter to cancel: ')!='SAVE RELEASE':
             print('Cancelled. No release was saved.')
             return None
-    data[key]={'meta':{'name':name,'version':version},'channels':{},'artifacts':[]}
+    profile={'meta':{'name':name,'version':version},'channels':{},'artifacts':[]}
+    sources=[(k, p['meta']['version']) for k,p in data.items() if p['meta']['name'].casefold()==name.casefold()]
+    if sources:
+        while True:
+            print('Start blank or copy setup from one of this application’s saved versions.')
+            try:
+                source=choose([('!blank','Start with a blank release'), *((k,'Copy setup from '+v) for k,v in sources)])
+                break
+            except CenterError as err:
+                print(err)
+        if source is None:
+            print('Cancelled. No release was saved.')
+            return None
+        if source!='!blank':
+            profile=preview_version_copy(data[source], name, version)
+            if profile is None:return None
+    data[key]=profile
+    return key
+
+
+def save_new_application(data):
+    updated = dict(data)
+    key = new_application(updated)
+    if key is not None:
+        require(load() == data, 'The release settings changed. Reopen Distribution Center before saving.')
+        save(updated)
+        data.update(updated)
     return key
 
 
@@ -1014,14 +1110,12 @@ def menu(selected=None):
         data=load()
         if not data:
             print('Distribution Center: create your first application release. Nothing is published.')
-            current=new_application(data)
+            current=save_new_application(data)
             if current is None:return
-            save(data)
         else:
             current=pick_application(data)
             if current=='!new':
-                current=new_application(data)
-                if current is not None:save(data)
+                current=save_new_application(data)
             if current is None:return
     except (EOFError,KeyboardInterrupt):
         return
@@ -1109,8 +1203,7 @@ def menu(selected=None):
             elif k=='switch':
                 key=pick_application(data)
                 if key=='!new':
-                    key=new_application(data)
-                    if key is not None:save(data)
+                    key=save_new_application(data)
                 if key is not None:current=key
                 continue
             save(data)
