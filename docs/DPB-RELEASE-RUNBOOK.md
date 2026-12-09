@@ -62,6 +62,15 @@ and verification report match the staged files. Test against disposable data;
 no VM, package install, or signing is needed for this check. Source CI does not
 substitute for this packaged EXE check.
 
+For v0.4.7, also test the version-copy prompt in a separate Windows user profile
+or an isolated session with a temporary `LOCALAPPDATA`. Seed an older release
+with a GitHub tag, a Scoop manifest, and a saved review status. In the packaged
+EXE, use **25 → Add an application or version**, enter the same app and a new
+version, then preview the copy. Cancel once and confirm that nothing was saved.
+Repeat and type `COPY SETUP`; check that the new release shows the new channel
+versions, no attachments, and no prior checks or review status. Do not use live
+submissions or run a network check for this fixture.
+
 The runtime inventory must still match the pinned baseline. Starting with
 v0.4.4, the release tool accepts the exact Apache-2.0 application license,
 requires NOTICE and the unchanged prior MIT attribution, and preserves every

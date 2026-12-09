@@ -176,7 +176,7 @@ class BootstrapTest(unittest.TestCase):
 
     def test_doctor_explains_runtime_separation(self):
         d=doctor()
-        self.assertEqual(d['version'],'0.4.6')
+        self.assertEqual(d['version'],'0.4.7')
         self.assertEqual(d['github_actions']['runtime'],'Node 24')
         self.assertEqual(d['github_actions']['project_node'],'22')
         self.assertIn('Existing GitHub workflows are not updated',d['github_actions']['note'])
