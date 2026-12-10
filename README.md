@@ -18,6 +18,10 @@ The release page also has a standalone EXE, the exact reviewed source ZIP, and c
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip'
 ```
 
+### Install from Microsoft Store (Windows x64)
+
+Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The Store package version is **0.4.7.0** (DPB CLI v0.4.7). To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`.
+
 ### Install with Scoop (Windows x64)
 
 Install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) first if it is not already installed. In a standard PowerShell window with Scoop installed:
@@ -77,7 +81,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.4.7 is available on GitHub Releases, through this project’s Scoop bucket, and as a file bundle on GitHub Packages. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.4.7 is available on GitHub Releases, through this project’s Scoop bucket, as a file bundle on GitHub Packages, and in the Microsoft Store. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.
@@ -93,7 +97,7 @@ DPB v0.4.7 is available on GitHub Releases, through this project’s Scoop bucke
 | **Open-source maintenance** | Give contributors a repeatable path from a local build to a reviewed draft, then check the published files and status. |
 | **Classrooms, labs, and internal tool teams** | Package approved utilities for colleagues or learners and teach the difference between preparing an artifact, verifying it, and publishing it. |
 
-Organizations can evaluate DPB for internal or commercial workflows under the included license terms. Training, setup, and release-preparation support are possible service models; this README does not advertise an existing paid plan, partner relationship, or store listing.
+Organizations can evaluate DPB for internal or commercial workflows under the included license terms. Training, setup, and release-preparation support are possible service models; this README does not advertise an existing paid plan or partner relationship.
 
 ## Run from source
 
