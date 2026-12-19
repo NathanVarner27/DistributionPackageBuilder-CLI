@@ -120,6 +120,22 @@ python -m dbp --licenses
 
 Git, Node.js/npm, GitHub CLI, Windows build tools, and provider accounts are needed only for the workflows that use them. The portable Python-to-EXE workflow has narrower requirements: reviewed Python console source, a known launcher, and trusted CPython 3.14.10 x64 on Windows. It does not automatically bundle non-Python assets or install project dependencies. Linux supports source use with selected compatibility checks; Windows-specific packaging and launchers require Windows. Optional integrations such as NDlog may be unavailable in bundled runtimes.
 
+### GitHub's Verified badge
+
+`git push` uploads existing commits and tags; it does not sign them. Before
+creating a commit or release tag you want GitHub to mark **Verified**, configure
+a signing key in Git and add the public key to GitHub as a signing key. Then
+use `git commit -S` and `git tag -s` for new objects. After pushing, check the
+exact commit and tag on GitHub. Do not rewrite a published commit or replace a
+release tag just to change its badge.
+
+[Vigilant Mode](https://docs.github.com/en/authentication/managing-commit-signature-verification/displaying-verification-statuses-for-all-of-your-commits)
+is an optional GitHub account setting under **SSH and GPG keys**. It displays
+verification statuses, including for unsigned commits attributed to you, but
+does not enable signing. Git signature verification is separate from signing a
+Windows executable, installer, or MSIX. DPB's guidance does not modify your
+signing settings or override your repository's signing rules.
+
 Use `dbp` for new scripts. The older `gpb` command and Python import are compatibility aliases for the same project.
 
 ## Documentation

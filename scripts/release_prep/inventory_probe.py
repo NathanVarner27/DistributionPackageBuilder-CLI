@@ -68,11 +68,36 @@ def inventory(path, notice_bytes=None):
     return output
 
 
+def module_names(path):
+    archive = CArchiveReader(path)
+    entries = [(name, info) for name, info in archive.toc.items() if info[-1] == 'z']
+    if len(entries) != 1 or not 0 < entries[0][1][2] <= 64 * 1024**2:
+        raise ValueError('Expected one bounded embedded Python module archive.')
+    names = list(archive.open_embedded_archive(entries[0][0]).toc)
+    if (not 0 < len(names) <= 2500 or any(
+            not isinstance(n, str) or len(n) > 250 or
+            not all(part.isidentifier() for part in n.split('.')) for n in names)):
+        raise ValueError('Invalid embedded Python module inventory.')
+    return set(names)
+
+
+def compare(baseline, candidate, notice_bytes=None):
+    reference = CArchiveReader(baseline).extract('DPB-RELEASE-LICENSES.txt')
+    if hashlib.sha256(reference).hexdigest() != 'd2f8292c86cf32ef25835bd9aa2cf698daa26cdd756e2e4c775e1b7c01ba405a':
+        raise ValueError('The reference embedded notice does not match the reviewed bytes.')
+    first = inventory(baseline, reference)
+    second = inventory(candidate, notice_bytes)
+    before = module_names(baseline)
+    after = module_names(candidate)
+    changes = {n: [first.get(n), second.get(n)] for n in sorted(first.keys() | second.keys())
+               if first.get(n) != second.get(n)}
+    return {'count': len(first), 'candidate_count': len(second), 'changes': changes,
+            'baseline_module_count': len(before), 'candidate_module_count': len(after),
+            'modules_added': sorted(after - before), 'modules_removed': sorted(before - after)}
+
+
 if __name__ == '__main__':
     if len(sys.argv) not in (3, 4):
         raise SystemExit('Expected baseline, candidate and optional reviewed license bundle.')
-    first = inventory(sys.argv[1])
-    second = inventory(sys.argv[2], Path(sys.argv[3]).read_bytes() if len(sys.argv) == 4 else None)
-    changes = {n: [first.get(n), second.get(n)] for n in sorted(first.keys() | second.keys())
-               if first.get(n) != second.get(n)}
-    print(json.dumps({'count': len(first), 'changes': changes}, sort_keys=True))
+    notice = Path(sys.argv[3]).read_bytes() if len(sys.argv) == 4 else None
+    print(json.dumps(compare(sys.argv[1], sys.argv[2], notice), sort_keys=True))

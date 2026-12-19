@@ -12,6 +12,7 @@ from .ai_bridge import (ai_status, create_request, invoke_trusted_adapter,
                         read_response, set_ai_folder)
 from .builders import build_npm, build_zip, verify_artifact
 from .core import GPBError, analyze, npm_command, validate_repo
+from .github_signing import GITHUB_SIGNING_NOTE
 from .gitops import commit_worktree, create_draft_release, prepare_worktree
 from .publisher import npm_publish_preview, publish_npm
 from .settings import recent_repo, remember_repo
@@ -149,6 +150,11 @@ def parser():
     self_release.add_argument('--resume', help='Recheck a completed DPB-Guided folder without rebuilding')
     self_release.add_argument('--checks', action='store_true',
                               help='Offer local privacy, Defender and packaged smoke checks (Windows)')
+    readiness = sub.add_parser('market-readiness', help='Offline release evidence; never publishes')
+    readiness.add_argument('files', nargs='+', help='One to eight exact local release files')
+    readiness.add_argument('--out', help='New redacted JSON report file')
+    readiness.add_argument('--compare', help='Check exact files against a local readiness report')
+    sub.add_parser('privacy-settings', help='Review local repository history preferences')
     ver = sub.add_parser('verify', help='Verify saved artifact manifest + SHA-256')
     ver.add_argument('manifest')
     ai = sub.add_parser('ai', help='Manage a separate external AI adapter')
@@ -163,7 +169,8 @@ def parser():
     git.add_argument('--branch')
     git.add_argument('--message', default='docs: add guided package proposal')
     git.add_argument('--approve', action='store_true')
-    release = sub.add_parser('release', help='Create an authenticated DRAFT GitHub Release')
+    release = sub.add_parser('release', help='Create an authenticated DRAFT GitHub Release',
+                             epilog=GITHUB_SIGNING_NOTE)
     release.add_argument('--manifest', required=True)
     release.add_argument('--owner-repo', required=True)
     release.add_argument('--tag', required=True)
@@ -174,7 +181,8 @@ def parser():
     pub.add_argument('--owner-repo', required=True)
     pub.add_argument('--approve', action='store_true')
     pub.add_argument('--confirm', help='Exact @scope/name@version required for live publication')
-    actions = sub.add_parser('actions', help='Preview, stage, commit, dispatch, or inspect GitHub Actions workflows')
+    actions = sub.add_parser('actions', help='Preview, stage, commit, dispatch, or inspect GitHub Actions workflows',
+                             epilog=GITHUB_SIGNING_NOTE)
     actions.add_argument('action', choices=['preview','show','prepare','commit','push-review','trigger','status','version-check','audit'])
     actions.add_argument('--owner-repo')
     actions.add_argument('--out', help='New preview output directory')
@@ -215,7 +223,8 @@ def parser():
     ghcr.add_argument('--source-sha', required=True, help='Claimed reviewed Git SHA')
     ghcr.add_argument('--approve', action='store_true', help='Required for registry upload')
     ghcr.add_argument('--confirm', help='Exact ghcr.io/owner/package:tag reference')
-    winrelease = sub.add_parser('windows-release', help='Guarded ZIP/EXE/MSIX GitHub DRAFT release (not GHCR)')
+    winrelease = sub.add_parser('windows-release', help='Guarded ZIP/EXE/MSIX GitHub DRAFT release (not GHCR)',
+                                    epilog=GITHUB_SIGNING_NOTE)
     winrelease.add_argument('action', choices=['preview', 'draft'])
     winrelease.add_argument('--manifests', nargs=3, required=True,
                             help='Exactly one ZIP, EXE and unsigned MSIX .manifest.json')
@@ -223,6 +232,8 @@ def parser():
     winrelease.add_argument('--tag', required=True, help='EXISTING source-pinned Git tag')
     winrelease.add_argument('--source-sha', required=True, help='Reviewed 40-character Git commit SHA')
     winrelease.add_argument('--notes', required=True, help='Existing release notes text file')
+    winrelease.add_argument('--require-verified-tag-object', metavar='SHA',
+                            help='Require GitHub to verify the reviewed annotated tag object and source commit')
     winrelease.add_argument('--approve', action='store_true')
     winrelease.add_argument('--confirm', help='Exact owner/repo@tag required for remote draft creation')
     bootstrap = sub.add_parser('bootstrap', help='Create/view review-only first-time package bootstrap workflow')
@@ -293,12 +304,18 @@ def run_args(args):
                             args.tag, args.source_sha, args.confirm or '')
     if args.command == 'windows-release':
         if args.action == 'preview':
-            return preview_windows_draft(args.manifests, args.owner_repo,
-                                         args.tag, args.source_sha, args.notes)
+            preview = preview_windows_draft(args.manifests, args.owner_repo,
+                                            args.tag, args.source_sha, args.notes)
+            if args.require_verified_tag_object:
+                preview['signature_review'] = {
+                    'policy': 'strict', 'reviewed_tag_object': args.require_verified_tag_object,
+                    'status': 'not_checked_in_preview',
+                }
+            return preview
         _approve(args.approve, 'Creating source-pinned GitHub draft with three Windows assets')
         return create_windows_draft(args.manifests, args.owner_repo,
                                     args.tag, args.source_sha, args.notes,
-                                    args.confirm or '')
+                                    args.confirm or '', required_tag_object=args.require_verified_tag_object)
     if args.command == 'dependencies':
         if args.action in ('status', 'recheck'):
             return {'catalogue': locate_catalogue(), 'dependencies': dependency_status(),
@@ -604,6 +621,7 @@ def guided_actions_menu(selected):
                     elif _confirm('COMMIT', 'Commit exactly the two generated workflow files to the isolated review branch; no push.'):
                         as_pretty(commit_actions_worktree(worktree, plan_path))
             elif choice == '5':
+                print(GITHUB_SIGNING_NOTE)
                 owner_repo = _ask('Exact GitHub owner/repository' + (f' [{owner_repo}]' if owner_repo else '') + ': ', owner_repo)
                 worktree = _ask('Existing Actions worktree folder' + (f' [{worktree}]' if worktree else '') + ': ', worktree)
                 branch = _required('Exact gpb/actions-* review branch: ')
@@ -722,6 +740,7 @@ def guided_windows_release_menu():
     """Guided three-format draft upload; no public publication or GHCR push."""
     print('\n--- Windows GitHub DRAFT Release (ZIP + EXE + unsigned MSIX) ---')
     print('This creates a GitHub Releases DRAFT only, not a GHCR package or Store submission.')
+    print(GITHUB_SIGNING_NOTE)
     print('Review all three local manifests before authorizing any remote action.')
     zip_manifest = _required('DBP ZIP .manifest.json file: ')
     exe_manifest = _required('DBP prebuilt EXE .manifest.json file: ')
@@ -737,8 +756,14 @@ def guided_windows_release_menu():
     if not _confirm('DRAFT', 'Create a NEW draft with these 3 assets? Does not publish publicly.'):
         print('Cancelled: no GitHub Release or registry changes.')
         return
+    signed_object = input('Full annotated tag object SHA to enforce GitHub verification (Enter for warning only): ').strip()
+    if signed_object:
+        print('Strict mode: GitHub must verify this tag object and the reviewed source commit.')
+    else:
+        print('Warning-only mode: this draft will not verify GitHub signatures.')
     exact = _required('Type EXACTLY ' + owner_repo + '@' + tag + ': ')
-    as_pretty(create_windows_draft(manifests, owner_repo, tag, source_sha, notes, exact))
+    as_pretty(create_windows_draft(manifests, owner_repo, tag, source_sha, notes, exact,
+                                   required_tag_object=signed_object or None))
 
 
 def guided_projectshell_menu():
@@ -927,6 +952,7 @@ def menu(activity=None):
         print('23. Static artwork and distribution verification tools')
         print('24. MSIX Store Preparation (local only)')
         print('25. Distribution Center (start here for an application release)')
+        print('26. Settings: Privacy & Security')
         print(' 0. Exit')
         choice = _ask('\nNumber: ')
         if choice == '0':
@@ -991,6 +1017,7 @@ def menu(activity=None):
             elif choice == '12':
                 print('MAIN MENU 12 = GitHub DRAFT RELEASE, not bootstrap. For bootstrap, select main 15 -> submenu 12.')
                 print('Draft release requires an artifact .manifest.json and existing remote Git tag.')
+                print(GITHUB_SIGNING_NOTE)
                 manifest = _required('Artifact .manifest.json file: ')
                 repo = _required('Exact GitHub owner/repository (must match origin): ')
                 tag = _required('Existing pushed Git tag (e.g., v0.1.1): ')
@@ -1023,6 +1050,9 @@ def menu(activity=None):
             elif choice == '25':
                 from .distribution_center import menu as distribution_center_menu
                 distribution_center_menu(selected)
+            elif choice == '26':
+                from .settings import privacy_menu
+                privacy_menu()
             elif choice == '14':
                 if not selected:
                     print('First select a repository with option 1.')
@@ -1048,7 +1078,13 @@ def show_licenses():
         path = Path(sys._MEIPASS) / 'DPB-RELEASE-LICENSES.txt'
         if not path.is_file():
             raise GPBError('Licenses are not embedded in this build; use its accompanying distribution notices.')
-        print(path.read_text(encoding='utf-8-sig', errors='replace'), end='')
+        text = path.read_text(encoding='utf-8-sig')
+        # Frozen Windows can use a legacy code page for redirected output.
+        # Never replace or omit characters in third-party notices.
+        reconfigure = getattr(sys.stdout, 'reconfigure', None)
+        if callable(reconfigure):
+            reconfigure(encoding='utf-8', errors='strict')
+        print(text, end='')
         return
     root = Path(__file__).resolve().parent.parent
     names = ('LICENSE', 'NOTICE', 'LICENSE-MIT.txt', 'THIRD_PARTY_NOTICES.txt')
@@ -1103,6 +1139,21 @@ def main(argv=None):
             except (EOFError, KeyboardInterrupt):
                 print('Cancelled. This command does not upload or publish.')
                 return 1
+        if args.command == 'market-readiness':
+            from .market_readiness import compare, evaluate, export
+            if args.repo is not None:
+                raise GPBError('Select exact release files; this command does not use --repo.')
+            report = evaluate(args.files)
+            if args.compare:
+                compare(report, args.compare)
+            if args.out:
+                export(report, args.out)
+            as_pretty(report)
+            return 2 if report['status'] == 'Blocked' else 0
+        if args.command == 'privacy-settings':
+            from .settings import privacy_menu
+            privacy_menu()
+            return 0
         if args.command == 'ndlog-check':
             recorded = activity.event('TASK_COMPLETED', 'DBP integration smoke test')
             as_pretty({'recording': activity.recording, 'event_recorded': recorded})

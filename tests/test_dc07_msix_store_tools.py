@@ -107,8 +107,8 @@ class StoreMSIX(unittest.TestCase):
 
     def test_privacy_unknown_or_capabilities_not_declared_optional(self):
         self.assertIn('Do not treat this result as optional',s.privacy_review('no','unsure','no','no'))
-        self.assertIn('may still be required',s.privacy_review('no','no','no','no',capabilities=['runFullTrust']))
-        self.assertIn('package was not inspected',s.privacy_review('no','no','no','no'))
+        self.assertIn('Win32 products still need a privacy policy',s.privacy_review('no','no','no','no',capabilities=['runFullTrust']))
+        self.assertIn('package not inspected',s.privacy_review('no','no','no','no'))
         with self.assertRaises(ValueError):s.privacy_review('bad','no','no','no')
 
     def test_github_policy_url_is_specific_to_file(self):

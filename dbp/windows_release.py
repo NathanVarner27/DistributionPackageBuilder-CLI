@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import sys
 import tempfile
 import zipfile
 
@@ -168,9 +169,52 @@ def _tag_commit(owner_repo: str, tag: str) -> str:
     raise GPBError("Tag does not resolve to a Git commit.")
 
 
+def _strict_signature_review(owner_repo, tag, source_sha, tag_sha):
+    """Require GitHub's cryptographic verification for the two pinned objects."""
+    def record(endpoint):
+        result = _gh(["api", "--hostname", "github.com", "--method", "GET",
+                      f"repos/{owner_repo}/{endpoint}"], "GitHub signature lookup failed")
+        try:
+            obj = json.loads(result.stdout)
+        except (ValueError, TypeError) as exc:
+            raise GPBError("GitHub signature lookup returned invalid data.") from exc
+        if not isinstance(obj, dict):
+            raise GPBError("GitHub signature lookup returned invalid data.")
+        return obj
+
+    def pinned_ref():
+        ref = record(f"git/ref/tags/{tag}")
+        obj = ref.get("object")
+        if (ref.get("ref") != f"refs/tags/{tag}" or not isinstance(obj, dict) or
+                obj.get("type") != "tag" or obj.get("sha") != tag_sha):
+            raise GPBError("Strict signing blocked: GitHub tag is not the exact reviewed annotated tag.")
+
+    def require_verified(kind, obj):
+        verification = obj.get("verification")
+        if not isinstance(verification, dict) or verification.get("verified") is not True or verification.get("reason") != "valid":
+            raise GPBError(f"Strict signing blocked: GitHub has not verified the {kind} signature.")
+
+    pinned_ref()
+    remote_tag = record(f"git/tags/{tag_sha}")
+    target = remote_tag.get("object")
+    if (remote_tag.get("sha") != tag_sha or remote_tag.get("tag") != tag or
+            not isinstance(target, dict) or target.get("type") != "commit" or
+            target.get("sha") != source_sha):
+        raise GPBError("Strict signing blocked: GitHub tag does not directly name the reviewed commit.")
+    require_verified("tag", remote_tag)
+    remote_commit = record(f"git/commits/{source_sha}")
+    if remote_commit.get("sha") != source_sha:
+        raise GPBError("Strict signing blocked: GitHub returned a different commit.")
+    require_verified("commit", remote_commit)
+    pinned_ref()
+    return {"policy": "strict", "commit": source_sha, "tag_object": tag_sha,
+            "github_verified_commit": True, "github_verified_tag": True}
+
+
 def create_windows_draft(manifests: list[str], owner_repo: str,
                          tag: str, source_sha: str,
-                         notes_file: str, confirmation: str) -> dict:
+                         notes_file: str, confirmation: str, *,
+                         required_tag_object: str | None = None) -> dict:
     """Create a new, existing-tag-pinned draft, then verify downloaded bytes.
 
     A failed post-create verification leaves the draft for inspection; never
@@ -181,6 +225,8 @@ def create_windows_draft(manifests: list[str], owner_repo: str,
     preview = preview_windows_draft(manifests, owner_repo, tag, source_sha, notes_file)
     if confirmation != f"{owner_repo}@{tag}":
         raise GPBError("Draft creation requires exact owner/repo@tag confirmation.")
+    if required_tag_object is not None and not SHA.fullmatch(required_tag_object):
+        raise GPBError("Strict signing requires the full reviewed annotated tag object SHA.")
     if not shutil.which("gh"):
         raise GPBError("GitHub CLI (gh) was not found.")
 
@@ -198,6 +244,14 @@ def create_windows_draft(manifests: list[str], owner_repo: str,
     # Verify source commit is actually reachable before a remote write.
     _gh(["api", f"repos/{owner_repo}/commits/{source_sha}", "--jq", ".sha"],
         "Reviewed source commit lookup failed")
+
+    if required_tag_object is not None:
+        signature_evidence = _strict_signature_review(owner_repo, tag, preview["source_sha"],
+                                                       required_tag_object.lower())
+    else:
+        print("WARNING: GitHub cryptographic signatures were not required or checked for this draft.",
+              file=sys.stderr, flush=True)
+        signature_evidence = {"policy": "warn", "status": "not_checked"}
 
     artifacts = [preview["assets"][kind]["path"] for kind in EXPECTED_FORMATS]
     command = ["gh", "release", "create", tag, *artifacts, "--repo", owner_repo,
@@ -236,6 +290,7 @@ def create_windows_draft(manifests: list[str], owner_repo: str,
         "status": "DRAFT_WINDOWS_RELEASE_ASSETS_VERIFIED",
         "repo": owner_repo, "tag": tag, "url": state.get("url"),
         "assets_verified": 3, "source_sha": source_sha.lower(),
+        "signature_review": signature_evidence,
         "draft": True, "published": False,
         "ghcr_published": False, "store_ready": False,
         "note": "GitHub draft assets round-trip verified; public publication was not attempted.",

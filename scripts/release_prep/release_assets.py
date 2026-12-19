@@ -85,6 +85,31 @@ def versioned_notice_files(reviewed: dict[str, bytes], version: str) -> dict[str
     return {**reviewed, NOTICES: updated}
 
 
+def apache_baseline_notice_files(reviewed: dict[str, bytes], version: str,
+                                 source: Path, project_license) -> dict[str, bytes]:
+    """Keep all published upstream notices and confirm the already-Apache application texts."""
+    if project_license != "Apache-2.0":
+        raise ValueError("The reviewed baseline requires Apache-2.0.")
+    texts = {
+        APP_LICENSE: (source / "LICENSE").read_bytes(),
+        APP_NOTICE: (source / "NOTICE").read_bytes(),
+        LEGACY_LICENSE: (source / "LICENSE-MIT.txt").read_bytes(),
+    }
+    canonical = lambda b: b.replace(b"\r\n", b"\n")
+    for name, data in texts.items():
+        if not data or name not in reviewed or canonical(reviewed[name]) != canonical(data):
+            raise ValueError(f"Reviewed application license or notice differs: {name}")
+    if hashlib.sha256(canonical(texts[APP_LICENSE])).hexdigest() != APACHE_SHA:
+        raise ValueError("The exact approved Apache text is required.")
+    output = versioned_notice_files(reviewed, version)
+    old = b"Third-party components are not relicensed by the app's MIT license."
+    if output[NOTICES].count(old) != 1:
+        raise ValueError("Review the prior notice license wording before reuse.")
+    output[NOTICES] = output[NOTICES].replace(
+        old, b"Third-party components retain their own licenses.", 1)
+    return {**output, **texts}
+
+
 def package_notice_files(reviewed: dict[str, bytes], version: str, source: Path,
                          project_license) -> dict[str, bytes]:
     # Never change the approved upstream files. The transition is only from the
@@ -116,6 +141,51 @@ def package_notice_files(reviewed: dict[str, bytes], version: str, source: Path,
                        b" in licenses/. The previous MIT attribution is preserved alongside them."
                        b" Bundled components retain their own licenses.\n" + body)
     return output
+
+
+# Exact versioned upstream text, reviewed for the pinned CPython/PyInstaller build.
+SUPPLEMENTAL_DIR = Path("scripts/release_prep/supplemental_notices")
+SUPPLEMENTAL_SHA256 = {
+    "Expat-COPYING.txt": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87",
+    "mpdecimal-4.0.0-COPYRIGHT.txt": "2713324211652ce4a60e6e21e54f9dc3004299e591b0933a352f1a89c5fb53c2",
+    "OpenSSL-3.5.9-AUTHORS.md": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e",
+    "XZ-5.2.5-COPYING.txt": "bcb02973ef6e87ea73d331b3a80df7748407f17efdb784b61b47e0e610d3bb5c",
+    "zlib-1.3.2-LICENSE.txt": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+    "zlib-ng-2.2.4-LICENSE.md": "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee",
+}
+
+
+def add_reviewed_runtime_notices(reviewed: dict[str, bytes], source: Path) -> dict[str, bytes]:
+    """Merge the six pinned notice files without replacing the historical package texts."""
+    folder = source / SUPPLEMENTAL_DIR
+    if folder.is_symlink() or not folder.is_dir() or {p.name for p in folder.iterdir()} != set(SUPPLEMENTAL_SHA256):
+        raise ValueError("The exact six reviewed supplemental notices are required.")
+    keys = {name.casefold() for name in reviewed}
+    if keys & {"licenses/" + n.casefold() for n in SUPPLEMENTAL_SHA256}:
+        raise ValueError("Supplemental notice would replace a previously reviewed file.")
+    added = {}
+    for name, digest_text in SUPPLEMENTAL_SHA256.items():
+        path = folder / name
+        if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 2**20:
+            raise ValueError(f"Invalid supplemental notice: {name}")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest_text:
+            raise ValueError(f"Supplemental notice SHA-256 differs: {name}")
+        added["licenses/" + name] = data
+    result = {**reviewed, **added}
+    if sum(name.startswith("licenses/") for name in result) != 17:
+        raise ValueError("The approved Windows package must carry 17 license and notice files.")
+    result[NOTICES] = (reviewed[NOTICES].rstrip(b"\r\n") + b"\n\n"
+                       b"Supplemental notices cover Expat, mpdecimal, OpenSSL contributors, XZ,\n"
+                       b"and both separate zlib and zlib-ng components. See licenses/.\n")
+    return result
+
+
+def verify_notice_display(displayed: bytes, embedded: bytes) -> None:
+    """Require the complete UTF-8 display. Only platform line endings are normalized."""
+    normalize = lambda text: text.replace("\r\n", "\n").replace("\r", "\n")
+    if normalize(displayed.decode("utf-8")) != normalize(embedded.decode("utf-8-sig")):
+        raise ValueError("The executable did not display the complete reviewed notice text.")
 
 
 def embedded_notices(notices: dict[str, bytes]) -> bytes:

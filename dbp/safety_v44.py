@@ -4,6 +4,7 @@ from pathlib import Path
 from . import safety_v43 as handoff,safety_v42 as github,safety_v41 as ghcr,safety_v40 as profiles
 from .distribution_safety import SafetyError
 from .core import GPBError
+from .github_signing import GITHUB_SIGNING_NOTE
 m=profiles.m;v=m.v
 
 def batch(profile,folder,selected,approval,draft_id=None):
@@ -28,7 +29,9 @@ def batch(profile,folder,selected,approval,draft_id=None):
 
 def execute(profile,folder,destination,draft_id=None):
     if destination=='ghcr':adapter=ghcr;plan=adapter.prepare(profile,folder,'REVIEW INDEPENDENT GHCR PLAN')
-    elif destination=='github-release':adapter=github;plan=adapter.prepare(profile,folder,draft_id,'REVIEW GENERAL GITHUB RELEASE')
+    elif destination=='github-release':
+        print(GITHUB_SIGNING_NOTE,flush=True)
+        adapter=github;plan=adapter.prepare(profile,folder,draft_id,'REVIEW GENERAL GITHUB RELEASE')
     else:raise SafetyError('No remote executor for selected destination')
     print(json.dumps(plan,indent=2),flush=True)
     paths=tuple(input(x).strip().strip('"') for x in ('Signed review JSON: ','Detached signature: ','Reviewer public key: '));pinned=input('Independently obtained reviewer fingerprint: ').strip()

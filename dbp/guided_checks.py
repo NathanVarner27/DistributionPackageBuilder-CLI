@@ -1,4 +1,5 @@
 """Opt-in Windows checks for a locally reviewed DPB candidate."""
+import getpass
 import json
 import os
 from pathlib import Path
@@ -38,7 +39,7 @@ def _run(args, error, *, cwd, timeout, **options):
     require(result.returncode == 0, error)
 
 
-def scan_private(assets, run, repo):
+def scan_private(assets, run, repo, worker):
     # The venv comes from the operator's own approved, retained guided build.
     from .self_release import _ordinary_directory
 
@@ -50,9 +51,18 @@ def scan_private(assets, run, repo):
     python = work / 'python.exe'
     require(python.exists(), 'Pinned build Python is missing. Keep the guided build folder intact.')
     regular(python)
-    probe = Path(__file__).with_name('guided_privacy.py').resolve(strict=True)
-    _run((python, '-I', '-B', probe, assets, repo, run),
-         'Private-marker scan did not pass. Do not upload.', cwd=repo, timeout=180)
+    # Execute only the pinned commit bytes, never a live checkout copy.
+    try:
+        username = getpass.getuser()
+    except OSError as problem:
+        raise CenterError('Windows username is missing. Run the review from your normal account.') from problem
+    require(bool(username.strip()), 'Windows username is missing. Do not upload.')
+    env = {**os.environ, 'USERNAME': username}
+    with tempfile.TemporaryDirectory(prefix='DPB-PrivacyTools-') as folder:
+        probe = Path(folder) / 'guided_privacy.py'
+        probe.write_bytes(worker)
+        _run((python, '-I', '-B', probe, assets, repo, run),
+             'Private-marker scan did not pass. Do not upload.', cwd=repo, timeout=180, env=env)
 
 
 def scan_defender(assets):

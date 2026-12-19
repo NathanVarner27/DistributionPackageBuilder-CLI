@@ -761,6 +761,7 @@ def edit_channel(p):
     elif value:c['link']=public_link(value)
     if any(old.get(field)!=c.get(field) for field in ('id','version','package','ref','review','asset')):
         c.pop('check',None)
+        c.pop('store_live',None)
         c.pop('private',None)
         c.pop('private_time',None)
     p['channels'][k]=c
@@ -1143,7 +1144,12 @@ def menu(selected=None):
           ('guide','How Distribution Center works: start-to-finish walkthrough'),
           ('outreach','Marketing and outreach ideas (AI)'),
           ('csv_import','Import a distribution CSV or export Markdown feedback'),
-          ('dpb_release','DPB self-release: plan, build, review, or draft')]
+          ('dpb_release','DPB self-release: plan, build, review, or draft'),
+          ('store_launcher','Microsoft Store: shortcut and Web Installer'),
+          ('signature_review','GitHub signing: check a local commit and tag'),
+          ('release_everywhere','Update or Publish Everywhere: dry run'),
+          ('channel_variants','Prepare DPB channel-specific source'),
+          ('market_readiness','Market Readiness: review exact local files')]
     while True:
         p=data[current]
         print('\nDBP Distribution Center | '+p['meta']['name']+' '+p['meta']['version'])
@@ -1187,6 +1193,25 @@ def menu(selected=None):
                     data=updated
                     print('Six-channel DPB release plan saved locally. Nothing was submitted.')
                 continue
+            elif k=='channel_variants':
+                from .channel_variants import menu as variant_menu
+                variant_menu()
+                continue
+            elif k=='market_readiness':
+                from .market_readiness import menu as readiness_menu
+                readiness_menu()
+                continue
+            elif k=='release_everywhere':
+                from .release_everywhere import menu as everywhere_menu
+                everywhere_menu(p, tuple(data.values()))
+                continue
+            elif k=='signature_review':
+                from .github_signature_preflight import menu as signature_menu
+                signature_menu(selected)
+                continue
+            elif k=='store_launcher':
+                from .store_launcher import menu as store_launcher_menu
+                store_launcher_menu(p)
             elif k=='formats':
                 from .distribution_exports import menu as export_menu
                 export_menu(p)

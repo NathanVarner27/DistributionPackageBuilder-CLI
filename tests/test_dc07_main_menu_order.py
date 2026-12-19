@@ -17,6 +17,6 @@ class MainMenuOrder(unittest.TestCase):
             self.assertEqual(cli.main([]),0)
         center.assert_called_once_with(None)
         menu=out.getvalue().split(' 0. Exit',1)[0]
-        self.assertEqual([int(x) for x in re.findall(r'^\s*(\d+)\.',menu,re.MULTILINE)],[*range(1,22),23,24,25])
+        self.assertEqual([int(x) for x in re.findall(r'^\s*(\d+)\.',menu,re.MULTILINE)],[*range(1,22),23,24,25,26])
         self.assertIn('25. Distribution Center',menu)
         self.assertLess(menu.index('Starting a release? Enter 25 for Distribution Center.'), menu.index('1. Select repository folder'))
