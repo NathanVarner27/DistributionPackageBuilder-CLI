@@ -23,17 +23,20 @@ $repo = 'NathanVarner27/DistributionPackageBuilder-CLI'
 $work = (Get-Location).Path
 $commit = Read-Host 'Full, tested main commit SHA'
 $version = Read-Host 'Version without v (must match pyproject.toml)'
-$baseline = Read-Host 'Path to the verified v0.4.1 portable ZIP'
+$baseline = Read-Host 'Path to the verified v0.4.7 portable ZIP'
 $out = Join-Path $HOME 'Downloads'
 
 gh run list --repo $repo --workflow ci.yml --branch main --event push --commit $commit --limit 1 --json headSha,status,conclusion,url
 ```
 
-The baseline ZIP is `DistributionPackageBuilder-v0.4.1-Windows-x64-Portable.zip`.
-Its SHA-256 is `1cc05ab9192d79f9d46f9b6d68e3e62ef019f1726e0524812fbe25fbfa98ea46`.
-If it isn't available locally, maintainers can retrieve it from the verified
-v0.4.1 release in the private maintainer archive holding the original release.
-Do not republish the baseline or substitute a different ZIP.
+The v0.5.0 comparison reference is the public
+`DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip`.
+The ZIP SHA-256 is `59b8971bffff20c4e5d927806b8763e1d547d035f3a5c1a4d41e1ed27b7f2373`.
+The enclosed EXE SHA-256 is `76f44be1225af21ee14c4579afb8abb546165e2ea9ee928f7e1069b80ca6ff58`.
+Get it from the exact v0.4.7 GitHub release. An older private ZIP, first-run
+receipt, renamed archive, or a newly built EXE is not a substitute.
+The historical v0.4.1 ZIP pin was
+`1cc05ab9192d79f9d46f9b6d68e3e62ef019f1726e0524812fbe25fbfa98ea46`.
 
 ## 2. Build locally and review
 
@@ -111,13 +114,30 @@ Repeat and type `COPY SETUP`; check that the new release shows the new channel
 versions, no attachments, and no prior checks or review status. Do not use live
 submissions or run a network check for this fixture.
 
-The runtime inventory must still match the pinned baseline. Starting with
+All 181 outer runtime entries must still match the pinned reference. The embedded
+Python module list must add exactly the 12 reviewed modules and remove none. Starting with
 v0.4.4, the release tool accepts the exact Apache-2.0 application license,
 requires NOTICE and the unchanged prior MIT attribution, and preserves every
 reviewed upstream license file. It checks the copy of those notices embedded in
 the EXE separately from the runtime inventory and tests the `--licenses` output
 under a temporary profile. Local review and GitHub draft preview check the ZIP
 copies against source. Do not reuse an older MIT draft as an Apache release.
+
+For v0.5.0 the packager preserves the 11 pinned v0.4.7 license files and
+requires six exact additional texts from the reviewed source commit. The
+same 17 texts are written to the portable ZIP and embedded in the EXE.
+The displayed UTF-8 text must match the embedded notice bundle in full.
+These checks do not establish permission to redistribute linked Microsoft code;
+keep the Microsoft x64 runtime separate and resolve that review before release.
+
+Sources for the supplemental notice texts:
+
+- [Expat-COPYING.txt](https://raw.githubusercontent.com/python/cpython/v3.14.10/Modules/expat/COPYING)
+- [mpdecimal-4.0.0-COPYRIGHT.txt](https://raw.githubusercontent.com/python/cpython-source-deps/mpdecimal-4.0.0/COPYRIGHT.txt)
+- [OpenSSL-3.5.9-AUTHORS.md](https://raw.githubusercontent.com/openssl/openssl/45e844fa2a14ec92d146bd8f5778ac130b6625fb/AUTHORS.md)
+- [XZ-5.2.5-COPYING.txt](https://raw.githubusercontent.com/python/cpython-source-deps/xz-5.2.5/COPYING)
+- [zlib-1.3.2-LICENSE.txt](https://raw.githubusercontent.com/madler/zlib/v1.3.2/LICENSE)
+- [zlib-ng-2.2.4-LICENSE.md](https://raw.githubusercontent.com/python/cpython-source-deps/a502e047655c31db29601def76ad6539acacf43d/LICENSE.md)
 
 Don't substitute the older repository notice for the reviewed Windows notices.
 Matching runtime inventory doesn't imply byte-for-byte reproducible builds.

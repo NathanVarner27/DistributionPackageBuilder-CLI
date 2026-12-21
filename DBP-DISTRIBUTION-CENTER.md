@@ -44,3 +44,101 @@ preview. It rechecks the destination and verifies all four hosted asset digests.
 No menu choice publishes a release or changes repository visibility.
 
 GitHub Packages upload is offered only when there is a reviewed workflow for the selected DPB version. A newer profile does not reuse an older workflow.
+
+### Optional Microsoft Store launcher EXE
+
+In Distribution Center, configure the **Microsoft Store** channel with its
+Product ID and release version. Use **Microsoft Store: mark live or create a
+launcher EXE** after you personally check that the public listing offers your
+release in the intended market. Partner Center approval alone doesn't count.
+DPB saves your confirmation against that Product ID and version. Run the same
+menu again to build the launcher locally on Windows, or to clear the
+confirmation. Confirmations do not carry forward to a new version.
+
+The unsigned launcher opens the product page in the Microsoft Store app, with
+the official web page as fallback if Windows cannot open the Store URI. It
+doesn't install anything or pin the Store's download to the recorded version.
+The customer still chooses **Get** or **Install**. The public Store link also
+works on its own, with no EXE needed.
+
+### Save the Microsoft Store Web Installer
+
+In the same Store menu, **Save Microsoft Store Web Installer** downloads
+Microsoft's small installer for the confirmed live Product ID. It is not the
+shortcut above. On Windows, DPB checks Microsoft's Authenticode signature,
+writes a new file without overwriting an existing one, and prints the
+destination folder, filename and SHA-256. Saving does not run the installer.
+The Store determines the version and eligibility when someone runs it.
+
+### GitHub signing preflight
+
+**GitHub signing: check a local commit and tag** checks the selected checkout
+and exact source commit, then checks the local tag and whether it points to
+that commit. Warning mode records no approval; strict mode reports a block
+if either signature cannot be verified locally. This is local only and does
+not change a key, sign an existing object, push, or query GitHub. A green
+GitHub badge is a separate check on the pushed objects. Use Git to sign the
+new commit and release tag and register only the public signing key with
+GitHub. Do not reuse disposable rehearsal keys for a release.
+
+The guarded **Windows ZIP/EXE/MSIX GitHub draft** command also accepts
+`--require-verified-tag-object <full-tag-object-SHA>`. Copy that SHA from the
+local preflight. After normal draft approval and before upload, DPB checks
+GitHub's cryptographic verification for the pinned annotated tag and source
+commit, and blocks if either is unverified, unavailable or different. Omitting
+the option warns without checking signatures. Preview is always offline.
+This option does not push a branch, create a tag, or publish a draft.
+
+### Update or Publish Everywhere dry run
+
+Select a release with its linked listings, then open **Update or Publish
+Everywhere: dry run**. Update considers saved evidence for the same listing
+on another saved version of the same application. Publish considers first
+listings. Pending submissions and missing information are pause points;
+old evidence is not proof of current availability. Reorder the preview
+by row number. DPB's package channels that use GitHub Release downloads
+must follow GitHub; Store can move independently. This preview does not
+save order, contact providers, modify settings, or submit anything.
+
+The dry-run menu can also save its exact order to an offline rehearsal
+checkpoint. Use a new local folder for each rehearsal. Reopening the same
+folder resumes the same ordered queue without repeating recorded steps.
+`SIMULATE CLEAR` advances an offline pause only, not any provider review.
+Rehearsal files are not publish approvals or evidence of a live submission.
+Changing the release or linked listing information requires a new rehearsal.
+
+### DPB channel-specific source review
+
+Use **Prepare DPB channel-specific source** with a trusted DPB checkout and
+an exact committed revision. The first mapping covers the DPB Python
+version, pyproject package version, and CLI banner. You can choose a
+channel label or leave it off. Keep the copied source folder, or use a
+temporary source copy to create a local ZIP and checksum. The original,
+release profile, historical notes and uncommitted changes are not edited.
+This does not build the Windows EXE or submit a release.
+
+In an Everywhere preview, **Pin a reviewed DPB source variant to one
+channel** accepts a local `Variant-Review.json` from Prepare DPB
+channel-specific source. It checks the source label, version, mapped files
+and complete ZIP or folder checksum before saving the pin. A matching
+offline rehearsal rechecks the exact source before resuming. Changed
+inputs stop the rehearsal without repeating completed steps. A source pin
+is not an MSIX, EXE, or approval for a provider upload.
+
+**Pin private Windows build files for GitHub Releases** records the exact
+source ZIP, Windows EXE, and portable ZIP from a matching private build
+receipt. Rehearsal resume verifies the three bytes and both local receipts
+before progress changes. This does not treat them as signed public assets
+or link the Windows EXE to the Microsoft Store.
+
+**Export GitHub draft handoff (offline)** rechecks a saved Everywhere
+queue and writes a blocked checklist tied to its exact private-file
+checksums. A rehearsal cannot create or approve a remote draft.
+
+In **DPB self-release**, the signed public-repository draft route expects
+an already-pushed exact annotated tag object. It checks the reviewed
+source commit, successful main CI, all four final release assets, and
+GitHub's signature verification for the tag and commit. The checks are
+repeated around a separately approved draft upload. This route never
+creates a tag, pushes, or publishes the draft. Legacy draft routes warn
+when signatures are not checked.

@@ -10,6 +10,7 @@ import sys
 import tempfile
 
 from .distribution_center import CenterError, ask, choose, prompt_path, require
+from .github_signing import GITHUB_SIGNING_NOTE
 from .static_tools import regular, sha
 
 
@@ -244,7 +245,7 @@ def _guided_remaining():
     print('Still to do: packaged acceptance, private-marker review, and Defender scan. Nothing was uploaded.')
 
 
-def _run_guided_checks(repo, run_dir, assets, version, expected):
+def _run_guided_checks(repo, run_dir, assets, version, expected, *, git, commit):
     from .guided_checks import scan_defender, scan_private, smoke_candidate
 
     require(sys.platform == 'win32', 'These additional checks require Windows.')
@@ -253,8 +254,12 @@ def _run_guided_checks(repo, run_dir, assets, version, expected):
     if ask('Type RUN LOCAL CHECKS to proceed: ') != 'RUN LOCAL CHECKS':
         print('Additional checks cancelled. The exact-file review remains complete.')
         return False
+    try:
+        worker = checked_worker_files(git, repo, commit, version, 'dbp', ('guided_privacy.py',))
+    except subprocess.TimeoutExpired as err:
+        raise CenterError('Git did not finish checking the privacy worker. Do not upload.') from err
     for check, args in (
-        (scan_private, (assets, run_dir, repo)),
+        (scan_private, (assets, run_dir, repo, worker['guided_privacy.py'])),
         (scan_defender, (assets,)),
         (smoke_candidate, (assets / _guided_names(version)[0], version)),
     ):
@@ -332,7 +337,7 @@ def resume_local_release(version, run_dir=None, *, checks=False):
     print(f'PASS: Resumed DPB v{version} from {commit}; all four reviewed hashes still match.')
     print(f'Reviewed release files: {assets}')
     if checks:
-        return _run_guided_checks(repo, run_dir, assets, version, expected)
+        return _run_guided_checks(repo, run_dir, assets, version, expected, git=git, commit=commit)
     _guided_remaining()
     return True
 
@@ -372,7 +377,7 @@ def prepare_local_release(version, *, checks=False):
     print(f'Reviewed release files: {assets}')
     print(f'Folder to resume later: {run_dir}')
     if checks:
-        return _run_guided_checks(repo, run_dir, assets, version, hashes)
+        return _run_guided_checks(repo, run_dir, assets, version, hashes, git=git, commit=commit)
     _guided_remaining()
     return True
 
@@ -391,17 +396,28 @@ def github_draft_release(version):
     if checkout is None:
         return
     print(f'GitHub draft | DistributionPackageBuilder-CLI | v{version}')
+    print(GITHUB_SIGNING_NOTE)
     print('Preview is read-only. Creating a draft needs a separate typed approval. This never publishes.')
     mode = choose([('preview-private', 'Preview a draft in the private repository (read-only)'),
                    ('create-private', 'Preview and offer draft creation in the private repository'),
                    ('preview-public', 'Preview a draft in the public repository (read-only)'),
-                   ('create-public', 'Preview and offer draft creation in the public repository')])
+                   ('create-public', 'Preview and offer draft creation in the public repository'),
+                   ('preview-signed-public', 'Preview a public-repo draft using an existing verified tag'),
+                   ('create-signed-public', 'Preview and offer a public-repo draft using an existing verified tag')])
     if mode is None:
         return
+    signed_object = None
+    if '-signed-' in mode:
+        signed_object = ask('Exact reviewed annotated tag object SHA (Enter cancels): ')
+        if not signed_object:
+            return
+        require(re.fullmatch(r'[0-9a-f]{40}', signed_object), 'Enter the full lowercase tag object SHA.')
     inputs = _draft_worker_inputs(version, hosted=True, checkout=checkout)
     if inputs is None:
         return
     flags = ('--public-destination',) if mode.endswith('-public') else ()
+    if signed_object:
+        flags += ('--require-verified-tag-object', signed_object)
     if mode.startswith('create-'):
         flags += ('--create-draft',)
     if _run_draft_worker(inputs, version, flags) != 0:

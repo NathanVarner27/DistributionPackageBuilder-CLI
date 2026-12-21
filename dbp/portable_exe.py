@@ -138,6 +138,9 @@ def local_imports(planned, entry):
         name='.'.join(parts if p.stem=='__init__' else (*parts,p.stem))
         if name:
             modules.add(name)
+    # The DPB maintainer scan runs in retained build Python, not in the EXE.
+    if entry == 'scripts/release_prep/dbp_launcher.py' and 'dbp/guided_checks.py' in paths:
+        modules.discard('dbp.guided_privacy')
     return sorted(modules)
 
 

@@ -234,20 +234,59 @@ class GitHub:
             raise ValueError('The requested commit is not an ancestor of main')
         return None
 
-    def create(self, tag, commit, title, notes, expected):
+    def verified_objects(self, tag, commit, tag_object):
+        def require_ref():
+            ref = self.api(f'repos/{SLUG}/git/ref/tags/{tag}', '--method', 'GET')
+            obj = ref.get('object') or {}
+            if (ref.get('ref'), obj.get('type'), obj.get('sha')) != (
+                    f'refs/tags/{tag}', 'tag', tag_object):
+                raise ValueError('GitHub does not have the exact reviewed annotated tag')
+
+        def signed(obj, kind):
+            verification = obj.get('verification') or {}
+            if verification.get('verified') is not True or verification.get('reason') != 'valid':
+                raise ValueError(f'GitHub has not verified the exact {kind} signature')
+
+        require_ref()
+        annotated = self.api(f'repos/{SLUG}/git/tags/{tag_object}', '--method', 'GET')
+        target = annotated.get('object') or {}
+        if (annotated.get('sha'), annotated.get('tag'), target.get('type'), target.get('sha')) != (
+                tag_object, tag, 'commit', commit):
+            raise ValueError('Annotated tag does not point directly to the reviewed commit')
+        signed(annotated, 'tag')
+        source = self.api(f'repos/{SLUG}/git/commits/{commit}', '--method', 'GET')
+        if source.get('sha') != commit:
+            raise ValueError('GitHub returned a different source commit')
+        signed(source, 'commit')
+        require_ref()
+
+    def signed_target_allowed(self, tag, commit, tag_object):
+        if self.releases(tag):
+            return 'this version already has a release or draft; inspect it instead of retrying'
+        data = self.api(f'repos/{SLUG}/compare/{commit}...main')
+        if data.get('merge_base_commit', {}).get('sha') != commit:
+            raise ValueError('The requested commit is not an ancestor of main')
+        self.verified_objects(tag, commit, tag_object)
+        return None
+
+    def create(self, tag, commit, title, notes, expected, *, tag_object=None):
         args = ['release', 'create', tag, *expected.keys(), '--draft', '--target', commit,
                 '--title', title, '--notes-file', str(notes), '--repo', REPO]
+        if tag_object:
+            args.append('--verify-tag')
         print(self.call(args, timeout=600).strip())
         matches = self.releases(tag)
         if len(matches) != 1:
             raise ValueError('Could not verify a unique draft; inspect GitHub before retrying')
         release = matches[0]
         assets = release.get('assets', [])
-        if (release.get('draft') is not True or release.get('target_commitish') != commit
+        if (release.get('draft') is not True or (not tag_object and release.get('target_commitish') != commit)
                 or len(assets) != len(expected)
                 or {a.get('name'): (a.get('digest'), a.get('size'), a.get('state')) for a in assets}
                 != {n: ('sha256:'+h, (self.cwd/n).stat().st_size, 'uploaded') for n,h in expected.items()}):
             raise ValueError('Draft or hosted digests did not match; inspect GitHub before retrying')
+        if tag_object:
+            self.verified_objects(tag, commit, tag_object)
         print('PASS: Exact commit and all four hosted asset digests verified. Release is still a draft.')
         print(release['html_url'])
 
@@ -259,6 +298,9 @@ def run(args):
     tag = 'v'+args.version
     local = getattr(args, 'local_review', False)
     public = getattr(args, 'public_destination', False)
+    signed_tag_object = getattr(args, 'require_verified_tag_object', None)
+    if signed_tag_object is not None and (not SHA.fullmatch(signed_tag_object) or local):
+        raise ValueError('Strict GitHub signing needs a full tag object SHA and a hosted preview or draft')
     if local and args.create_draft:
         raise ValueError('Local review cannot create a draft')
     if local and public:
@@ -289,12 +331,20 @@ def run(args):
         remote = GitHub(gh, stage)
         remote.verify_repo(expected_private=not public)
         ci = remote.checks(args.commit)
-        blocked = remote.target_allowed(git, tag, args.commit)
+        def check_target():
+            if signed_tag_object:
+                return remote.signed_target_allowed(tag, args.commit, signed_tag_object)
+            return remote.target_allowed(git, tag, args.commit)
+
+        blocked = check_target()
         visibility = 'Public' if public else 'Private'
         print(f'{visibility} destination: {SLUG}\nTag: {tag}\nCommit: {args.commit}\nCI: {ci}')
         for n, h in expected.items():
             print(f'{h}  {n}')
         print(f'Release notes: RELEASE_NOTES-{tag}.md from tested commit')
+        if not blocked:
+            print('GitHub verified both exact signatures.' if signed_tag_object else
+                  'WARNING: GitHub signatures are not required or checked in this draft mode.')
         if blocked:
             if args.create_draft:
                 raise ValueError(f'Upload blocked: {blocked}')
@@ -309,11 +359,15 @@ def run(args):
             print('Cancelled. Nothing uploaded.')
             return
         remote.verify_repo(expected_private=not public)
-        if remote.target_allowed(git, tag, args.commit):
-            raise ValueError('The tag or draft appeared during review. Nothing was uploaded')
+        if check_target():
+            raise ValueError('The destination changed during review. Nothing was uploaded')
         if any(digest(stage/n) != h for n,h in expected.items()):
             raise ValueError('Staged files changed during review. Nothing was uploaded')
-        remote.create(tag, args.commit, f'Distribution Package Builder {tag}', notes, expected)
+        if signed_tag_object:
+            remote.create(tag, args.commit, f'Distribution Package Builder {tag}', notes, expected,
+                          tag_object=signed_tag_object)
+        else:
+            remote.create(tag, args.commit, f'Distribution Package Builder {tag}', notes, expected)
 
 
 def main():
@@ -327,6 +381,8 @@ def main():
     mode.add_argument('--create-draft', action='store_true', help='Offer explicit approval to create an unpublished draft')
     p.add_argument('--public-destination', action='store_true',
                    help='Require the approved repository to be public; drafts remain unpublished')
+    p.add_argument('--require-verified-tag-object', metavar='SHA',
+                   help='Require GitHub to verify an existing annotated tag and the exact source commit')
     try:
         run(p.parse_args())
     except (OSError, ValueError, KeyError, TypeError, EOFError, subprocess.SubprocessError, zipfile.BadZipFile) as e:

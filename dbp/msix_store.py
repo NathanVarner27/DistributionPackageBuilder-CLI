@@ -278,19 +278,16 @@ def privacy_review(access,collect,transmit,dependencies,policy='',capabilities=N
         outcome='Provide a public privacy-policy URL for Microsoft Store review: you reported personal-information handling.'
     elif 'unsure' in answers or dependencies=='yes':
         outcome='Review the actual app and third-party integrations before deciding. Do not treat this result as optional.'
-    elif capabilities is None:
-        outcome='A policy may be optional for a Store app that does not access, collect or transmit personal information, but the package was not inspected. Check capabilities and current Store requirements first.'
-    elif capabilities:
-        outcome='You reported no personal-information handling. A URL may still be required by Microsoft based on package capabilities; confirm in Partner Center before leaving it blank.'
     else:
-        outcome='A URL may be optional for this Store app based on your answers. Verify the actual release, distribution channel and applicable requirements before declaring it optional.'
+        outcome='You reported no personal-information handling. Verify the exact package and its capabilities.'
     return '\n'.join(['DBP privacy-policy link worksheet','User-reported answers only; no legal or Store compliance certification.',
            'Accesses personal information (including on-device access): '+access,
            'Collects or stores personal information: '+collect,
            'Transmits or shares personal information: '+transmit,
            'SDKs, telemetry, crash reporting or integrations need review: '+dependencies,
            'Restricted capabilities observed: '+(', '.join(capabilities) if capabilities else ('none observed' if capabilities is not None else 'package not inspected')),
-           '',outcome,'',
+           '',outcome,
+           'Desktop Bridge and Win32 products still need a privacy policy for Microsoft Store. Enter its public URL in Partner Center.','',
            'Privacy policy URL: '+(policy or '[not supplied]'),
            'URL status: '+('Entered but not fetched or verified.' if policy else 'No URL entered.'),
            'Open the URL signed out. Confirm it is public, readable, describes this exact app/version, and matches its data handling.',

@@ -1,8 +1,8 @@
 # Distribution Package Builder Privacy Policy
 
 **Publisher:** Nathan Varner (NathanVarner27)  
-**Last updated:** December 8, 2026  
-**Scope:** Distribution Package Builder (DPB) v0.4.5, including the Windows Microsoft Store build.
+**Last updated:** December 18, 2026
+**Scope:** Distribution Package Builder (DPB), including the Windows Microsoft Store build. Feature availability varies by version.
 
 ### What DPB accesses and stores locally
 
@@ -17,6 +17,8 @@ DPB does not require a DPB account. Opening or inspecting a local project does n
 - **Optional integrations.** DPB does not bundle an AI model. Its AI request export creates a local file containing repository metadata, which can include names and paths, rather than source code. If you separately authorize an external adapter, it runs under your user permissions and can handle that data according to its own configuration. If NDlog is available and recording, DPB can pass it basic session events and app version information. DPB’s event messages do not include repository paths, command arguments, or command output.
 
 ### Your choices and access
+
+In versions with **Settings → Privacy & Security**, you can turn off remembering the last project folder or forget the saved path. This does not remove the active session selection, earlier exports, Distribution Center records, or data held by another app. **Market Readiness** examines selected files locally; it does not run them or send them anywhere. Its optional report omits the selected paths and matched text but includes file hashes, which can identify known builds.
 
 You can use local preparation and verification without running online checks, uploading files, or invoking an external AI adapter. You can review, copy, or remove local settings and Distribution Center records from your Windows user profile and delete exports from the folders where you saved them. Use the relevant provider’s controls to manage information you uploaded, or NDlog’s controls to manage its records.
 
