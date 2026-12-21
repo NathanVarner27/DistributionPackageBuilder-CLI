@@ -12,7 +12,7 @@ from unittest.mock import patch
 from gpb.bootstrap import BOOTSTRAP_FILE, bootstrap_preview, bootstrap_show, bootstrap_audit, _workflow
 from gpb.actions import CHECKOUT_SHA, SETUP_NODE_SHA, render, _validated_plan
 from gpb.cli import main, doctor
-from gpb.core import GPBError
+from gpb.core import GPBError, VERSION
 from gpb.safety import functional_contract
 
 
@@ -176,7 +176,7 @@ class BootstrapTest(unittest.TestCase):
 
     def test_doctor_explains_runtime_separation(self):
         d=doctor()
-        self.assertEqual(d['version'],'0.4.7')
+        self.assertEqual(d['version'], VERSION)
         self.assertEqual(d['github_actions']['runtime'],'Node 24')
         self.assertEqual(d['github_actions']['project_node'],'22')
         self.assertIn('Existing GitHub workflows are not updated',d['github_actions']['note'])

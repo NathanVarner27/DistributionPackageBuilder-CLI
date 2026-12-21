@@ -17,19 +17,37 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from release_assets import (APP_NOTICE, LIMIT, NOTICE_BUNDLE, assemble, digest, embedded_notices,
-                            names, package_notice_files, release_quickstart, sha, verified_notice_files)
+from release_assets import (APP_NOTICE, LIMIT, NOTICE_BUNDLE, add_reviewed_runtime_notices,
+                            assemble, digest, embedded_notices, verify_notice_display,
+                            names, apache_baseline_notice_files, release_quickstart, sha, verified_notice_files)
 
 SLUG = 'NathanVarner27/DistributionPackageBuilder-CLI'
 REPOSITORY_ID = 1486676457
-BASELINE = '1cc05ab9192d79f9d46f9b6d68e3e62ef019f1726e0524812fbe25fbfa98ea46'
-BASE_EXE = 'ae9c7aed10a832c7899915a8491812266e99949a90956da22450e10103076fda'
+BASELINE_VERSION = '0.4.7'
+BASELINE = '59b8971bffff20c4e5d927806b8763e1d547d035f3a5c1a4d41e1ed27b7f2373'
+BASE_EXE = '76f44be1225af21ee14c4579afb8abb546165e2ea9ee928f7e1069b80ca6ff58'
 PRODUCT = 'Distribution Package Builder'
 EXPECTED_TOOLS = (
     'PyInstaller==6.22.1', 'pyinstaller-hooks-contrib==2026.10',
     'altgraph==0.17.5', 'packaging==26.4', 'pefile==2024.8.26',
     'pywin32-ctypes==0.2.3', 'setuptools==84.2.1',
 )
+
+
+ADDED_MODULES_050 = sorted((
+    'dbp.channel_variants', 'dbp.everywhere_build_pins', 'dbp.everywhere_github_handoff',
+    'dbp.everywhere_variant_pins', 'dbp.github_signature_preflight', 'dbp.github_signing',
+    'dbp.guided_checks', 'dbp.market_readiness', 'dbp.release_everywhere',
+    'dbp.release_everywhere_rehearsal', 'dbp.store_launcher', 'getpass',
+))
+
+
+def verify_runtime_comparison(report):
+    if report['count'] != 181 or report['candidate_count'] != 181 or report['changes']:
+        raise ValueError('Bundled runtime files differ from the exact reviewed reference.')
+    if (report['baseline_module_count'] != 294 or report['candidate_module_count'] != 306
+            or report['modules_removed'] or report['modules_added'] != ADDED_MODULES_050):
+        raise ValueError('Bundled Python modules differ from the reviewed 0.5.0 changes.')
 
 
 def command(args, **kwargs):
@@ -96,10 +114,10 @@ def open_source(source_zip, root):
 def copy_baseline_exe(portable, destination):
     with portable.open('rb') as f:
         if digest(f) != BASELINE:
-            raise ValueError('The v0.4.1 portable ZIP does not match the approved SHA-256.')
+            raise ValueError('The v0.4.7 portable ZIP does not match the approved SHA-256.')
         f.seek(0)
         with zipfile.ZipFile(f) as z:
-            entries = [m for m in z.infolist() if m.filename == names('0.4.1')[1]]
+            entries = [m for m in z.infolist() if m.filename == names(BASELINE_VERSION)[1]]
             if len(entries) != 1 or entries[0].file_size > LIMIT:
                 raise ValueError('Expected one reviewed EXE in the baseline.')
             with z.open(entries[0]) as r, destination.open('xb') as w:
@@ -140,7 +158,10 @@ def run(args):
     project = tomllib.loads((source/'pyproject.toml').read_text(encoding='utf-8'))['project']
     version = project['version']
     names(version)
-    notices = package_notice_files(notices, version, source, project.get('license'))
+    if version != '0.5.0':
+        raise ValueError('This reviewed runtime comparison is pinned to DPB 0.5.0.')
+    notices = add_reviewed_runtime_notices(
+        apache_baseline_notice_files(notices, version, source, project.get('license')), source)
     bundle = None
     if APP_NOTICE in notices:
         bundle = work/NOTICE_BUNDLE
@@ -188,9 +209,7 @@ def run(args):
                      cwd=work, capture_output=True, text=True, encoding='utf-8')
     inventory = json.loads(result)
     (work/'Runtime-Comparison.json').write_text(json.dumps(inventory, indent=2)+'\n', encoding='utf-8')
-    if inventory['changes']:
-        changed = ', '.join(list(inventory['changes'])[:8])
-        raise ValueError(f'Bundled runtime files differ. Review notices before packaging: {changed}')
+    verify_runtime_comparison(inventory)
     if args.resume:
         if input('Type TEST EXE to test candidate help and included license display: ') != 'TEST EXE':
             print('Cancelled. Candidate EXE was not run.')
@@ -212,10 +231,7 @@ def run(args):
         step([exe, '--licenses'], isolated, environment(isolated), license_log, 'License display check', 90)
         if license_log.stat().st_size > 16 * 1024**2 or sha(exe) != record['sha256']:
             raise ValueError('The license display test output or executable hash was unexpected.')
-        license_output = license_log.read_bytes()
-        if (b'Apache License' not in license_output
-                or b'DistributionPackageBuilder-LICENSE-MIT.txt' not in license_output):
-            raise ValueError('The executable did not display its bundled licenses.')
+        verify_notice_display(license_log.read_bytes(), bundle.read_bytes())
         print('PASS: The EXE embeds and displays the reviewed licenses and notices.')
 
     assets = work/'ReleaseAssets'
@@ -223,7 +239,8 @@ def run(args):
     with quickstart.open('x', encoding='utf-8', newline='\n') as output:
         output.write(release_quickstart(version))
     hashes = assemble(version, source_zip, exe, record['sha256'], quickstart, notices, assets)
-    print(f'PASS: {inventory["count"]} bundled runtime files matched the verified v0.4.1 EXE.')
+    print(f'PASS: {inventory["count"]} bundled runtime files matched the verified v0.4.7 EXE.')
+    print('PASS: Exactly the 12 reviewed Python modules were added; none were removed.')
     print('PASS: Help, portable ZIP readback, and checksums verified.')
     print(f'Release candidates: {assets}')
     for n, h in hashes.items():
@@ -235,7 +252,7 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo', type=Path, required=True)
     p.add_argument('--commit', required=True)
-    p.add_argument('--baseline', type=Path, required=True, help='Verified v0.4.1 portable ZIP')
+    p.add_argument('--baseline', type=Path, required=True, help='Verified v0.4.7 portable ZIP')
     p.add_argument('--resume', type=Path, help='Reuse a previous local build with a matching receipt')
     p.add_argument('--output', type=Path, required=True, help='Existing local directory for a new review folder')
     try:

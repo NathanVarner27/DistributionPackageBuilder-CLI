@@ -65,6 +65,48 @@ class PackageTests(unittest.TestCase):
             d.run(args)
             return out.getvalue()
 
+    def test_signed_public_draft_rechecks_before_the_mocked_upload(self):
+        remote = unittest.mock.Mock()
+        remote.signed_target_allowed.return_value = None
+        args = self.args(create=True)
+        args.public_destination = True
+        args.require_verified_tag_object = 'a' * 40
+        with patch('builtins.input', return_value='CREATE PUBLIC REPO DRAFT v0.4.1'):
+            output = self.runner(remote, args)
+        self.assertIn('GitHub verified both exact signatures.', output)
+        self.assertEqual(remote.signed_target_allowed.call_count, 2)
+        remote.target_allowed.assert_not_called()
+        self.assertEqual(remote.create.call_args.kwargs['tag_object'], 'a' * 40)
+
+    def test_signed_public_draft_blocks_if_remote_tag_changes_after_confirmation(self):
+        remote = unittest.mock.Mock()
+        remote.signed_target_allowed.side_effect = [None, ValueError('reviewed tag changed')]
+        args = self.args(create=True)
+        args.public_destination = True
+        args.require_verified_tag_object = 'a' * 40
+        with patch('builtins.input', return_value='CREATE PUBLIC REPO DRAFT v0.4.1'):
+            with self.assertRaisesRegex(ValueError, 'reviewed tag changed'):
+                self.runner(remote, args)
+        remote.create.assert_not_called()
+
+    def test_signed_object_verifies_exact_git_ref_tag_and_commit(self):
+        remote = d.GitHub('fake-gh', self.root)
+        annotation = 'a' * 40
+        signature = {'verified': True, 'reason': 'valid'}
+        ref = {'ref': 'refs/tags/v0.4.1', 'object': {'type': 'tag', 'sha': annotation}}
+        tag = {'sha': annotation, 'tag': 'v0.4.1', 'object': {'type': 'commit', 'sha': self.commit},
+               'verification': signature}
+        commit = {'sha': self.commit, 'verification': signature}
+        with patch.object(remote,'api',side_effect=[ref,tag,commit,ref]) as api:
+            remote.verified_objects('v0.4.1',self.commit,annotation)
+        self.assertTrue(all(c.args[1:] == ('--method','GET') for c in api.call_args_list))
+        with patch.object(remote,'api',side_effect=[ref,tag,{**commit,'verification':{'verified': False}}]):
+            with self.assertRaisesRegex(ValueError,'commit signature'):
+                remote.verified_objects('v0.4.1',self.commit,annotation)
+        with patch.object(remote,'api',side_effect=[ref,{**tag,'verification':{'verified':False}}]):
+            with self.assertRaisesRegex(ValueError,'tag signature'):
+                remote.verified_objects('v0.4.1',self.commit,annotation)
+
     def test_preview_no_upload(self):
         remote = unittest.mock.Mock()
         remote.target_allowed.return_value = None

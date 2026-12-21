@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 import zipfile
 
-from dbp import cli, distribution_center as dc, guided_checks, guided_privacy, self_release
+from dbp import cli, distribution_center as dc, guided_checks, guided_privacy, portable_exe, self_release
 
 
 class GuidedChecksTests(unittest.TestCase):
@@ -22,8 +22,13 @@ class GuidedChecksTests(unittest.TestCase):
         self.expected = self_release._guided_hashes(self.assets, self.version)
 
     def run_checks(self):
-        with patch.object(self_release, 'sys', Mock(platform='win32')), redirect_stdout(StringIO()):
-            return self_release._run_guided_checks(self.root, self.root, self.assets, self.version, self.expected)
+        with patch.object(self_release, 'sys', Mock(platform='win32')), redirect_stdout(StringIO()), \
+                patch.object(self_release, 'checked_worker_files', return_value={'guided_privacy.py': b'pinned'}) as verify:
+            result = self_release._run_guided_checks(
+                self.root, self.root, self.assets, self.version, self.expected, git='git', commit='a' * 40)
+            if result:
+                verify.assert_called_once_with('git', self.root, 'a' * 40, self.version, 'dbp', ('guided_privacy.py',))
+            return result
 
     def test_cancel_does_not_scan_or_execute(self):
         with patch.object(self_release, 'ask', return_value=''), \
@@ -40,6 +45,31 @@ class GuidedChecksTests(unittest.TestCase):
                                scan_defender=calls.defender, smoke_candidate=calls.smoke):
             self.assertTrue(self.run_checks())
         self.assertEqual([call[0] for call in calls.mock_calls], ['privacy', 'defender', 'smoke'])
+        calls.privacy.assert_called_once_with(self.assets, self.root, self.root, b'pinned')
+
+    def test_privacy_uses_verified_worker_bytes_and_windows_username(self):
+        python = self.root / 'WindowsBuild' / 'BuildTools' / 'Scripts' / 'python.exe'
+        python.parent.mkdir(parents=True)
+        python.touch()
+        paths = []
+        def child(args, _error, **kw):
+            self.assertEqual(args[0], python)
+            self.assertEqual(args[1:3], ('-I', '-B'))
+            paths.append(args[3])
+            self.assertEqual(args[3].read_bytes(), b'pinned')
+            self.assertEqual(kw['env']['USERNAME'], 'review-user')
+        with patch.object(guided_checks.getpass, 'getuser', return_value='review-user'), \
+                patch.object(guided_checks, '_run', side_effect=child):
+            guided_checks.scan_private(self.assets, self.root, self.root, b'pinned')
+        self.assertEqual(len(paths), 1)
+        self.assertFalse(paths[0].exists())
+
+    def test_privacy_is_source_only_for_the_dpb_release_launcher(self):
+        names = ['dbp/__init__.py', 'dbp/guided_checks.py', 'dbp/guided_privacy.py']
+        plan = [portable_exe.Source(name, 1) for name in names]
+        self.assertNotIn('dbp.guided_privacy', portable_exe.local_imports(plan, 'scripts/release_prep/dbp_launcher.py'))
+        self.assertIn('dbp.guided_privacy', portable_exe.local_imports(plan, 'other.py'))
+        self.assertIn('dbp.guided_checks', portable_exe.local_imports(plan, 'scripts/release_prep/dbp_launcher.py'))
 
     def test_changed_file_stops_before_candidate_execution(self):
         def detect_change(*_):

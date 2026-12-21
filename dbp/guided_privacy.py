@@ -1,6 +1,7 @@
 """Inspect reviewed release ZIPs and PyInstaller payloads without running them."""
 import getpass
 import io
+import os
 from pathlib import Path
 import sys
 import zipfile
@@ -72,8 +73,11 @@ def main():
     user = getpass.getuser().lower()
     markers = tuple(text.lower().replace('\\', '/') for text in (
         str(Path.home()) + '/', str(source) + '/', f'c:/users/{user}/', f'/home/{user}/',
-        run.name, assets.parent.name, 'distributionpackagebuilder-cli-privatearchive',
+        run.name, assets.parent.name,
     ))
+    extra_marker = os.environ.get('DPB_PRIVATE_REVIEW_MARKER', '').strip()
+    if extra_marker:
+        markers += (extra_marker.lower().replace(chr(92), '/'),)
     count, modules = scan(assets, markers, CArchiveReader)
     print(f'PASS: No selected private markers in {count} checks ({modules} embedded Python modules).')
 

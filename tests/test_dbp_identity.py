@@ -12,7 +12,7 @@ from dbp.settings import recent_repo, remember_repo, settings_path
 
 class DBPIdentityTests(unittest.TestCase):
     def test_title(self):
-        self.assertEqual(VERSION, '0.4.7')
+        self.assertEqual(VERSION, '0.5.0')
         self.assertIn('Distribution Package Builder', BANNER)
         self.assertEqual(dbp.__version__, VERSION)
     def test_legacy_import_alias(self):
@@ -80,7 +80,7 @@ class DBPIdentityTests(unittest.TestCase):
                                             text=True, timeout=40)
                     self.assertEqual(failed.returncode, 2, failed.stderr)
             menu = subprocess.run(launchers[0], cwd=folder, input='0\n', capture_output=True,
-                                  text=True, timeout=40, check=True)
+                                  text=True, errors='replace', timeout=40, check=True)
             self.assertIn('Distribution Package Builder', menu.stdout)
             self.assertIn('25. Distribution Center', menu.stdout)
 

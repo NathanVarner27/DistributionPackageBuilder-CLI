@@ -163,6 +163,79 @@ class WindowsDraftReleaseTests(unittest.TestCase):
         self.assertTrue(any("release download" in " ".join(x) for x in operations))
 
 
+    def signature_fixture(self, mode):
+        tag_id = "c" * 40
+        operations = []
+        def fake(args, **kwargs):
+            operations.append(list(args))
+            path = args[-1]
+            passed = {"verified": True, "reason": "valid"}
+            unsigned = {"verified": False, "reason": "unsigned"}
+            if args[:3] == ["gh", "release", "create"]:
+                raise GPBError("Fixture stopped at draft upload boundary")
+            if "releases/tags/" in path:
+                return subprocess.CompletedProcess(args, 1, stderr="HTTP 404: Not Found")
+            if path == ".sha":
+                return subprocess.CompletedProcess(args, 0, stdout=self.sha)
+            if "git/ref/tags/" in path:
+                strict = "--method" in args
+                changed = mode == "moved" and sum("git/ref/tags/" in a[-1] for a in operations) >= 3
+                result = {"ref": "refs/tags/" + self.tag,
+                          "object": {"type": "tag" if strict else "commit",
+                                     "sha": ("d" * 40 if changed else tag_id) if strict else self.sha}}
+            elif "git/tags/" in path:
+                result = {"sha": tag_id, "tag": self.tag, "object": {"type": "commit", "sha": self.sha},
+                          "verification": unsigned if mode == "unsigned tag" else passed}
+            elif "git/commits/" in path:
+                result = {"sha": self.sha, "verification": unsigned if mode == "unsigned commit" else passed}
+            else:
+                raise AssertionError(f"Unexpected call: {args}")
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps(result))
+        return tag_id, operations, fake
+
+    @__import__("reconciliation_fixture").isolated_legacy_gate
+    def test_strict_rejects_unsigned_commit_tag_or_moved_tag_before_upload(self):
+        for mode, error in (("unsigned commit", "commit signature"), ("unsigned tag", "tag signature"),
+                            ("moved", "exact reviewed annotated tag")):
+            with self.subTest(mode=mode):
+                tag_id, operations, fake = self.signature_fixture(mode)
+                with patch("dbp.windows_release.shutil.which", return_value="gh"), \
+                     patch("dbp.windows_release.call", side_effect=fake):
+                    with self.assertRaisesRegex(GPBError, error):
+                        create_windows_draft(self.manifests, self.repo, self.tag, self.sha,
+                                             str(self.notes), self.repo + "@" + self.tag,
+                                             required_tag_object=tag_id)
+                self.assertTrue(operations)
+                self.assertTrue(all(args[1] == "api" for args in operations))
+
+    @__import__("reconciliation_fixture").isolated_legacy_gate
+    def test_strict_verified_signatures_reach_but_do_not_cross_fixture_upload_boundary(self):
+        from dbp.cli import main
+        tag_id, operations, fake = self.signature_fixture("valid")
+        with patch("dbp.windows_release.shutil.which", return_value="gh"), \
+             patch("dbp.windows_release.call", side_effect=fake):
+            code = main(["windows-release", "draft", "--manifests", *self.manifests,
+                         "--owner-repo", self.repo, "--tag", self.tag, "--source-sha", self.sha,
+                         "--notes", str(self.notes), "--approve", "--confirm", self.repo + "@" + self.tag,
+                         "--require-verified-tag-object", tag_id])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(operations[-1][:3], ["gh", "release", "create"])
+        self.assertTrue(any("git/commits/" in args[-1] for args in operations[:-1]))
+        self.assertEqual(sum("git/ref/tags/" in args[-1] for args in operations[:-1]), 3)
+
+    def test_strict_cli_preview_remains_offline(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from dbp.cli import main
+        tag_id = "c" * 40
+        with patch("dbp.windows_release.call") as call, redirect_stdout(StringIO()) as stdout:
+            code = main(["windows-release", "preview", "--manifests", *self.manifests,
+                         "--owner-repo", self.repo, "--tag", self.tag, "--source-sha", self.sha,
+                         "--notes", str(self.notes), "--require-verified-tag-object", tag_id])
+        self.assertEqual(code, 0)
+        self.assertIn("not_checked_in_preview", stdout.getvalue())
+        call.assert_not_called()
+
     def test_guided_menu_cancel_never_uploads(self):
         from dbp.cli import guided_windows_release_menu
         answers = [

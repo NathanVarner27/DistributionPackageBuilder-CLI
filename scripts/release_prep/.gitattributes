@@ -1,0 +1,2 @@
+# Exact upstream notice bytes must survive Windows checkout and archive.
+supplemental_notices/* -text !eol -filter -ident -export-subst !working-tree-encoding
