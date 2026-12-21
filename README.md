@@ -4,19 +4,26 @@
 
 Distribution Package Builder (DPB) is a local-first release preparation tool with numbered terminal menus. It helps you inspect a project, build supported artifacts, verify checksums, and keep files, listing details, and distribution status together for each version. It is designed for people who need a repeatable release process without handing over the decision to publish.
 
-[**Download v0.4.7 for Windows x64: portable ZIP**](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.7/DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip)
+[**Download v0.5.0 for Windows (ZIP, requires Python)**](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0/DPB-0.5.0-Windows-Python.zip) · [Release notes and downloads](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.5.0)
 
-## Get started
+## Install or update on Windows
 
-1. Download the portable ZIP and compare its SHA-256 with `SHA256SUMS.txt` on the [v0.4.7 release page](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7).
-2. Extract the ZIP. Keep the quick-start and license notices with the executable. The portable EXE is **unsigned**, is not an installer, and requires the separately installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
-3. Launch the EXE. Choose **25 → Distribution Center**, then select or add your application and exact version. Choose **19** in Distribution Center for a walkthrough.
-
-The release page also has a standalone EXE, the exact reviewed source ZIP, and checksums. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli) also offers the v0.4.7 release files as a bundle (`ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.7`), not a runnable container. GitHub Releases is the main download channel.
+1. Have Python **3.12, 3.13, or 3.14** installed. The ZIP does not include Python, an installer, or a standalone EXE.
+2. Download the ZIP and compare its SHA-256 with the [published checksum](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0/DPB-0.5.0-Windows-Python.sha256.txt).
+3. Extract the ZIP into a **new folder** and open the included DPB launcher. Use the separate Review Tools launcher for Market Readiness, Privacy & Security, licenses, or a handoff to Distribution Center. Keep your previous copy until you have checked the new one.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\DPB-0.5.0-Windows-Python.zip'
 ```
+
+Upgrading from v0.4.7? The GitHub ZIP is a separate copy, not an in-place upgrade of a Store or package-manager installation. Those channels were not updated as part of v0.5.0. If you need the older Windows x64 portable EXE, use the [v0.4.7 release](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7) and its `SHA256SUMS.txt`. That EXE is unsigned and requires the separately installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+
+### What's new in v0.5.0
+
+- **Update Everywhere and Publish Everywhere:** Preview the order of linked channels and rehearse a pause and resume offline. The rehearsal does not publish or submit anything.
+- **GitHub signing:** Check signatures on a local commit and annotated release tag before a release handoff.
+- **Microsoft Store tools:** Create a shortcut to a confirmed live listing or save its Microsoft-signed Web Installer. The shortcut is not an installer.
+- **Channel-specific source copies:** Set version and channel labels for a separate source folder or ZIP without modifying your checkout.
 
 ### Install from Microsoft Store (Windows x64)
 
@@ -81,7 +88,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.4.7 is available on GitHub Releases, through this project’s Scoop bucket, as a file bundle on GitHub Packages, and in the Microsoft Store. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.5.0 is available on [GitHub Releases](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.5.0) as a Windows ZIP that uses an existing Python installation. Version 0.4.7 remains available through this project’s Scoop bucket, as a file bundle on GitHub Packages, and in the Microsoft Store. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.
@@ -101,7 +108,7 @@ Organizations can evaluate DPB for internal or commercial workflows under the in
 
 ## Run from source
 
-The published Windows portable ZIP has one executable to open. If you are working **from source** instead, use **`DistributionPackageBuilder.ps1`** as the main Windows entry point. From the checkout, run:
+If you are working **from a source checkout** instead of using a release download, use **`DistributionPackageBuilder.ps1`** as the main Windows entry point. From the checkout, run:
 
 ```powershell
 .\DistributionPackageBuilder.ps1
@@ -127,7 +134,7 @@ Use `dbp` for new scripts. The older `gpb` command and Python import are compati
 - [Distribution Center guide](DBP-DISTRIBUTION-CENTER.md)
 - [Maintainer release runbook](docs/DPB-RELEASE-RUNBOOK.md)
 - [Safety and limitations](docs/SAFETY_AND_LIMITATIONS.md)
-- [v0.4.7 release notes](RELEASE_NOTES-v0.4.7.md)
+- [v0.4.7 release notes](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7)
 
 ## License
 
