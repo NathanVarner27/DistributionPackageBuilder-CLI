@@ -430,12 +430,14 @@ GHCR_V044_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-c
 GHCR_V045_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.5'
 GHCR_V046_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.6'
 GHCR_V047_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.4.7'
-GHCR_EXISTING_PACKAGE_VERSIONS = frozenset(('0.4.5', '0.4.6', '0.4.7'))
+GHCR_V050_APPROVAL = 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.5.0'
+GHCR_EXISTING_PACKAGE_VERSIONS = frozenset(('0.4.5', '0.4.6', '0.4.7', '0.5.0'))
 GHCR_WORKFLOWS = {
     '0.4.4': ('dpb-v044-ghcr.yml', GHCR_V044_APPROVAL),
     '0.4.5': ('dpb-v045-ghcr.yml', GHCR_V045_APPROVAL),
     '0.4.6': ('dpb-v046-ghcr.yml', GHCR_V046_APPROVAL),
     '0.4.7': ('dpb-v047-ghcr.yml', GHCR_V047_APPROVAL),
+    '0.5.0': ('dpb-v050-ghcr.yml', GHCR_V050_APPROVAL),
 }
 
 
@@ -465,7 +467,10 @@ def github_packages_release(version):
         return
     workflow, approval = GHCR_WORKFLOWS[version]
     print('GitHub Packages file bundle: '+approval.removeprefix('UPLOAD '))
-    print('Uses the four existing public GitHub Release files. No rebuild or MSIX.')
+    if version == '0.5.0':
+        print('Uses only the public Windows ZIP (requires installed Python) and its checksum. No EXE or MSIX.')
+    else:
+        print('Uses the four existing public GitHub Release files. No rebuild or MSIX.')
     if version in GHCR_EXISTING_PACKAGE_VERSIONS:
         print('Uses the existing package; the version tag must be unused.')
     else:

@@ -75,6 +75,7 @@ class PackagesDispatchTests(unittest.TestCase):
             ('0.4.5', 'dpb-v045-ghcr.yml', self_release.GHCR_V045_APPROVAL),
             ('0.4.6', 'dpb-v046-ghcr.yml', self_release.GHCR_V046_APPROVAL),
             ('0.4.7', 'dpb-v047-ghcr.yml', self_release.GHCR_V047_APPROVAL),
+            ('0.5.0', 'dpb-v050-ghcr.yml', self_release.GHCR_V050_APPROVAL),
         ):
             with self.subTest(version=version):
                 with patch.object(self_release, 'ask', return_value=self_release.GHCR_V044_APPROVAL), \
