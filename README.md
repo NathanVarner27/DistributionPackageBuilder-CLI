@@ -8,7 +8,7 @@ Distribution Package Builder (DPB) is a local-first release preparation tool wit
 
 ## Install or update on Windows
 
-1. Have Python **3.12, 3.13, or 3.14** installed. The ZIP does not include Python, an installer, or a standalone EXE.
+1. Have Python **3.12, 3.13, or 3.14** installed. The standard ZIP does not include Python, an installer, or a standalone EXE.
 2. Download the ZIP and compare its SHA-256 with the [published checksum](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0/DPB-0.5.0-Windows-Python.sha256.txt).
 3. Extract the ZIP into a **new folder** and open the included DPB launcher. Use the separate Review Tools launcher for Market Readiness, Privacy & Security, licenses, or a handoff to Distribution Center. Keep your previous copy until you have checked the new one.
 
@@ -16,7 +16,9 @@ Distribution Package Builder (DPB) is a local-first release preparation tool wit
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\DPB-0.5.0-Windows-Python.zip'
 ```
 
-Upgrading from v0.4.7? The GitHub ZIP is a separate copy, not an in-place upgrade of a Store or package-manager installation. Use the channel-specific instructions below for Store or Scoop installations. If you need the older Windows x64 portable EXE, use the [v0.4.7 release](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7) and its `SHA256SUMS.txt`. That EXE is unsigned and requires the separately installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+Upgrading from v0.4.7? The GitHub ZIP is a separate copy, not an in-place upgrade of a Store or package-manager installation. Use the channel-specific instructions below. The v0.5.0 packages require an existing Python installation, including when upgrading from a build that previously bundled Python.
+
+For desktop package managers that require an EXE entry point, a separate [WinGet-ready app-only ZIP](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0/DPB-0.5.0-Windows-Python-WinGet.zip) adds a small launcher that uses the Windows .NET Framework and existing Python; it is not a standalone bundled runtime. SHA-256: `76c31bd8f8ea860ae25e19fed9b4014791e83b557921290435f798b40623c768`. [Launcher source](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0/DPB-0.5.0-WinGet-Launcher-Source.zip).
 
 ### What's new in v0.5.0
 
@@ -24,10 +26,11 @@ Upgrading from v0.4.7? The GitHub ZIP is a separate copy, not an in-place upgrad
 - **GitHub signing:** Check signatures on a local commit and annotated release tag before a release handoff.
 - **Microsoft Store tools:** Create a shortcut to a confirmed live listing or save its Microsoft-signed Web Installer. The shortcut is not an installer.
 - **Channel-specific source copies:** Set version and channel labels for a separate source folder or ZIP without modifying your checkout.
+- **Market Readiness and Privacy & Security:** Review exact local artifacts, licenses and privacy findings. A local review is not a provider certification or a release approval.
 
 ### Install from Microsoft Store (Windows x64)
 
-Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The Store package version is **0.4.7.0** (DPB CLI v0.4.7). To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`.
+Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The Store package was at **0.4.7.0** before the v0.5.0.0 submission for certification. The new package requires existing Python 3.12–3.14 and Windows .NET Framework. To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`; after the new version is available, `dpbstore.exe --runtime-check` verifies its source files. Check the Store for the currently available version.
 
 ### Install or update with Scoop (Windows x64)
 
@@ -40,6 +43,15 @@ dpb --runtime-check
 ```
 
 If DPB is already installed, run `scoop update` to refresh the bucket, then `scoop update dpb` and `dpb --runtime-check`. If the launcher cannot find Python, see **READ-ME.txt** in the installed folder for supported locations and how to use a known Python path. This is the project's own [Scoop bucket](bucket/dpb.json), not Scoop Extras. Remove the Scoop copy with `scoop uninstall dpb`.
+
+### Chocolatey and WinGet (Windows x64)
+
+The v0.5.0 packages have been submitted for provider review. Check the linked listing or PR for approval before relying on ordinary catalog installation. Both need an existing Python 3.12, 3.13, or 3.14. WinGet also uses Windows .NET Framework for the app-only launcher. Neither includes a Python runtime.
+
+- [Chocolatey: `dpb.portable`](https://community.chocolatey.org/packages/dpb.portable/0.5.0). After approval, use `choco install dpb.portable --version=0.5.0` for a fresh install or `choco upgrade dpb.portable --version=0.5.0` for an existing Chocolatey installation.
+- [WinGet: `NathanVarner.DistributionPackageBuilder`](https://github.com/microsoft/winget-pkgs/pull/500781). After the manifest is accepted and the catalog refreshes, use `winget install --id NathanVarner.DistributionPackageBuilder --exact --version 0.5.0`.
+
+Use `dpb --runtime-check` from the selected package manager's launcher; if multiple package managers are installed, check which `dpb` command your terminal resolves.
 
 ## What you can do
 
@@ -88,7 +100,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.5.0 is available on [GitHub Releases](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.5.0), [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli), and through this project’s Scoop bucket. These all use the Windows ZIP that requires existing Python. Microsoft Store remains at v0.4.7. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.5.0 is available on [GitHub Releases](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.5.0), [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli), and this project’s Scoop bucket. The Chocolatey and WinGet v0.5.0 packages and Microsoft Store v0.5.0.0 package have been submitted separately for provider review as of December 21, 2026. Submission does not mean approval or public availability. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.
@@ -150,7 +162,7 @@ Use `dbp` for new scripts. The older `gpb` command and Python import are compati
 - [Distribution Center guide](DBP-DISTRIBUTION-CENTER.md)
 - [Maintainer release runbook](docs/DPB-RELEASE-RUNBOOK.md)
 - [Safety and limitations](docs/SAFETY_AND_LIMITATIONS.md)
-- [v0.4.7 release notes](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7)
+- [v0.5.0 release notes and downloads](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.5.0)
 
 ## License
 
