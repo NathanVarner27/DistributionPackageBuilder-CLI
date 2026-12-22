@@ -71,7 +71,21 @@ if ($Mode -eq 'upgrade') {
     # Hosted Windows already provides the VC runtime. Avoid downloading a
     # dependency through the local-only feed; this is only the old fixture.
     Invoke-Choco install dpb.portable --version=0.4.7 --source=$feed --ignore-dependencies --yes --no-progress
-    Assert-Version '0.4.7'
+    # The released frozen EXE failed its own security validation when invoked
+    # through Chocolatey's old shim. Preserve that result; do not bypass it.
+    # Establish that a genuine historical package, payload and shim exist
+    # before exercising upgrade and verifying the new launcher.
+    $installedVersion = @(& $choco list --exact dpb.portable --limit-output)
+    if ($LASTEXITCODE -ne 0 -or 'dpb.portable|0.4.7' -notin $installedVersion) {
+        throw 'Historical Chocolatey package is not installed.'
+    }
+    $oldExe = Join-Path $env:ChocolateyInstall 'lib/dpb.portable/tools/portable/dpb.exe'
+    Assert-Hash $oldExe '76f44be1225af21ee14c4579afb8abb546165e2ea9ee928f7e1069b80ca6ff58'
+    $legacyShim = Get-Command dpb -CommandType Application -ErrorAction Stop
+    if ((Split-Path -Parent $legacyShim.Source) -ne (Join-Path $env:ChocolateyInstall 'bin')) {
+        throw 'Historical Chocolatey shim is missing.'
+    }
+    Write-Host 'Historical package and shim verified; legacy EXE launch remains failed in prior review.'
     Invoke-Choco upgrade dpb.portable --version=0.5.0 --source=$feed --yes --no-progress
 } else {
     Invoke-Choco install dpb.portable --version=0.5.0 --source=$feed --yes --no-progress
