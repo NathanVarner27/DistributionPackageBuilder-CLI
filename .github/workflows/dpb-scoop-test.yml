@@ -33,7 +33,6 @@ jobs:
           # Pin the live v0.4.7 manifest as the upgrade baseline.
           $oldDpbVersion = '0.4.7'
           $oldDpbCommit = '0621674d6b541caf4d860a257c1d443f9ad41c49'
-          $testPython = (Get-Command python.exe -CommandType Application -ErrorAction Stop).Source
           $isolated = Join-Path $env:RUNNER_TEMP ('dpb-scoop-' + [guid]::NewGuid().ToString('N'))
           $env:SCOOP = Join-Path $isolated 'scoop'
           $env:SCOOP_GLOBAL = Join-Path $isolated 'global'
@@ -53,9 +52,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path $core, $bucket, $shims, $env:LOCALAPPDATA | Out-Null
           # Make the preinstalled CI Python visible at the exact location the
           # unchanged public ZIP probes. No Python is bundled or installed by Scoop.
-          $pythonLink = Join-Path $env:LOCALAPPDATA 'Programs/Python/Python312'
-          New-Item -ItemType Directory -Force -Path (Split-Path -Parent $pythonLink) | Out-Null
-          New-Item -ItemType Junction -Path $pythonLink -Target (Split-Path -Parent $testPython) | Out-Null
+          $pythonHome = $env:pythonLocation
+          if ([string]::IsNullOrWhiteSpace($pythonHome) -or
+              -not [IO.Path]::IsPathFullyQualified($pythonHome) -or
+              -not (Test-Path -LiteralPath (Join-Path $pythonHome 'python.exe') -PathType Leaf)) {
+            throw 'setup-python did not provide an absolute Python installation folder.'
+          }
+          $testPythonHome = Join-Path $env:LOCALAPPDATA 'Programs/Python/Python312'
+          New-Item -ItemType Directory -Force -Path $testPythonHome | Out-Null
+          Get-ChildItem -LiteralPath $pythonHome -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $testPythonHome -Recurse -Force
+          }
+          & (Join-Path $testPythonHome 'python.exe') -I -B -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated CI Python 3.12 did not start.' }
           Invoke-GitChecked -C $core init --quiet
           Invoke-GitChecked -C $core fetch --quiet --depth=1 https://github.com/ScoopInstaller/Scoop.git $scoopCommit
           Invoke-GitChecked -C $core checkout --quiet --detach FETCH_HEAD
