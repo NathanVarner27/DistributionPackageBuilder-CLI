@@ -1103,8 +1103,14 @@ def dpb_self_release_menu(profile):
         choices.append(('prepare','Guided local build and exact-file review (Windows source checkout)'))
         choices.append(('resume','Resume a completed guided review without rebuilding (source checkout)'))
         choices.append(('checks','Run remaining checks from a completed guided review (Windows source checkout)'))
+        if version=='0.5.0':
+            choices.append(('choco_recipe','Prepare the reviewed Chocolatey recipe (local only)'))
         choice=choose(choices)
         if choice is None:return None
+        if choice=='choco_recipe':
+            from .dpb_chocolatey import menu as chocolatey_menu
+            chocolatey_menu(version)
+            continue
         if choice=='plan':return dpb_release_path(profile)
         if choice=='checks':
             resume_local_release(version, checks=True)
