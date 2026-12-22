@@ -73,8 +73,12 @@ class PublicBaselineTests(unittest.TestCase):
 
     def test_already_apache_notices_preserve_upstream_and_reject_changes(self):
         root = Path(__file__).resolve().parents[1]
-        names = {assets.APP_LICENSE: "LICENSE", assets.APP_NOTICE: "NOTICE", assets.LEGACY_LICENSE: "LICENSE-MIT.txt"}
+        names = {assets.APP_LICENSE: "LICENSE", assets.APP_NOTICE: "NOTICE"}
         reviewed = {key: (root / val).read_bytes() for key, val in names.items()}
+        reviewed[assets.LEGACY_LICENSE] = assets.notice_attribution(reviewed[assets.APP_NOTICE])
+        reviewed[assets.APP_NOTICE] = reviewed[assets.APP_NOTICE].split(b"\n" + assets.ATTRIBUTION_MARKER, 1)[0].replace(
+            b'Prior-release terms and attribution are reproduced below. Earlier releases\nretain their original terms. The separately licensed npm demonstration\nretains its own MIT license.', b'Prior MIT license and attribution are preserved in LICENSE-MIT.txt. Earlier\nMIT releases retain their original terms. The separately\nlicensed npm demonstration retains its own MIT license.'
+        ).replace(b"THIRD_PARTY_NOTICES.txt", b"THIRD-PARTY-NOTICES.txt")
         reviewed[assets.NOTICES] = (b"Third-party notices for Distribution Package Builder v0.4.7 (Windows x64)\n"
                                     b"Third-party components are not relicensed by the app's MIT license.\n")
         reviewed["licenses/Upstream.txt"] = b"exact upstream text\r\n"
@@ -82,7 +86,9 @@ class PublicBaselineTests(unittest.TestCase):
         self.assertEqual(out["licenses/Upstream.txt"], reviewed["licenses/Upstream.txt"])
         self.assertIn(b"v0.5.0", out[assets.NOTICES])
         self.assertNotIn(b"app's MIT license", out[assets.NOTICES])
-        for key in names:
+        self.assertNotIn(assets.LEGACY_LICENSE, out)
+        self.assertEqual(out[assets.APP_NOTICE], (root / "NOTICE").read_bytes())
+        for key in (*names, assets.LEGACY_LICENSE):
             with self.subTest(name=key), self.assertRaisesRegex(ValueError, "license or notice differs"):
                 assets.apache_baseline_notice_files({**reviewed, key: b"changed"}, "0.5.0", root, "Apache-2.0")
 

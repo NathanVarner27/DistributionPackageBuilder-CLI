@@ -26,7 +26,8 @@ class DBPIdentityTests(unittest.TestCase):
         with redirect_stdout(source):
             self.assertEqual(cli.main(['--licenses']), 0)
         self.assertIn('Apache License', source.getvalue())
-        self.assertIn('=== LICENSE-MIT.txt ===', source.getvalue())
+        self.assertIn('Prior-release attribution', source.getvalue())
+        self.assertIn('Copyright (c) 2026 GitHub Package Builder contributors', source.getvalue())
         with tempfile.TemporaryDirectory() as folder:
             bundle = Path(folder) / 'DPB-RELEASE-LICENSES.txt'
             bundle.write_text('Verified notice fixture', encoding='utf-8')

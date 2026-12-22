@@ -154,4 +154,4 @@ Use `dbp` for new scripts. The older `gpb` command and Python import are compati
 
 ## License
 
-The DPB application is licensed under [Apache License 2.0](LICENSE). See [NOTICE](NOTICE), [prior MIT terms and attribution](LICENSE-MIT.txt), and [third-party notices](THIRD_PARTY_NOTICES.txt). The npm demonstration and bundled components retain their own terms. Use `--licenses` to read the notices bundled with your EXE.
+The DPB application is licensed under [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for prior-release attribution and [third-party notices](THIRD_PARTY_NOTICES.txt). The npm demonstration and bundled components retain their own terms. Use `--licenses` to read the notices bundled with your EXE.

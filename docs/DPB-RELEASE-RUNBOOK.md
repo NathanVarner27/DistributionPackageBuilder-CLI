@@ -117,7 +117,7 @@ submissions or run a network check for this fixture.
 All 181 outer runtime entries must still match the pinned reference. The embedded
 Python module list must add exactly the 12 reviewed modules and remove none. Starting with
 v0.4.4, the release tool accepts the exact Apache-2.0 application license,
-requires NOTICE and the unchanged prior MIT attribution, and preserves every
+requires NOTICE with unchanged prior-release attribution, and preserves every
 reviewed upstream license file. It checks the copy of those notices embedded in
 the EXE separately from the runtime inventory and tests the `--licenses` output
 under a temporary profile. Local review and GitHub draft preview check the ZIP
@@ -125,7 +125,8 @@ copies against source. Do not reuse an older MIT draft as an Apache release.
 
 For v0.5.0 the packager preserves the 11 pinned v0.4.7 license files and
 requires six exact additional texts from the reviewed source commit. The
-same 17 texts are written to the portable ZIP and embedded in the EXE.
+prior attribution is now in NOTICE rather than a separate file. The same
+consolidated notices are written to the portable ZIP and embedded in the EXE.
 The displayed UTF-8 text must match the embedded notice bundle in full.
 These checks do not establish permission to redistribute linked Microsoft code;
 keep the Microsoft x64 runtime separate and resolve that review before release.

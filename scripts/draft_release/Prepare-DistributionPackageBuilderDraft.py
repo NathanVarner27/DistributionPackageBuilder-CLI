@@ -146,8 +146,11 @@ def current_package_text(source, portable, version):
         if tuple(map(int, version.split('.'))) >= (0, 4, 4):
             required = {
                 'NOTICE': 'licenses/DistributionPackageBuilder-NOTICE.txt',
-                'LICENSE-MIT.txt': 'licenses/DistributionPackageBuilder-LICENSE-MIT.txt',
             }
+            if 'LICENSE-MIT.txt' in src.namelist():
+                required['LICENSE-MIT.txt'] = 'licenses/DistributionPackageBuilder-LICENSE-MIT.txt'
+            elif 'licenses/DistributionPackageBuilder-LICENSE-MIT.txt' in z.namelist():
+                raise ValueError('Unexpected separate prior license companion; use the source NOTICE')
             project = tomllib.loads(src.read('pyproject.toml').decode('utf-8'))['project']
             if (project.get('license') != 'Apache-2.0'
                     or hashlib.sha256(src.read('LICENSE').replace(b'\r\n', b'\n')).hexdigest() != APACHE_SHA):
@@ -158,7 +161,12 @@ def current_package_text(source, portable, version):
                         or not 0 < z.getinfo(packaged_name).file_size <= 2**20
                         or src.read(source_name) != z.read(packaged_name)):
                     raise ValueError(f'Portable license companion missing or differs from source: {source_name}')
-            legacy = src.read('LICENSE-MIT.txt').replace(b'\r\n', b'\n')
+            if 'LICENSE-MIT.txt' in required:
+                legacy = src.read('LICENSE-MIT.txt').replace(b'\r\n', b'\n')
+            else:
+                legacy = src.read('NOTICE').replace(b'\r\n', b'\n').partition(
+                    b'Prior-release attribution (historical terms; DPB is now Apache-2.0)\n\n'
+                )[2]
             if hashlib.sha256(legacy).hexdigest() != LEGACY_MIT_SHA:
                 raise ValueError('Legacy MIT copyright and notice were not preserved')
         notices = z.read('THIRD-PARTY-NOTICES.txt').splitlines()

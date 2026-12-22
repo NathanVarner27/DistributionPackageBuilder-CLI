@@ -16,6 +16,8 @@ APP_LICENSE = "licenses/DistributionPackageBuilder-LICENSE.txt"
 APP_NOTICE = "licenses/DistributionPackageBuilder-NOTICE.txt"
 LEGACY_LICENSE = "licenses/DistributionPackageBuilder-LICENSE-MIT.txt"
 APACHE_SHA = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+LEGACY_MIT_SHA = "cadbc88648a656d32ff4a289fa1030086df79cabfe2dcfe7ef845adb5004881b"
+ATTRIBUTION_MARKER = b'Prior-release attribution (historical terms; DPB is now Apache-2.0)\n\n'
 NOTICE_BUNDLE = "DPB-RELEASE-LICENSES.txt"
 
 
@@ -85,6 +87,13 @@ def versioned_notice_files(reviewed: dict[str, bytes], version: str) -> dict[str
     return {**reviewed, NOTICES: updated}
 
 
+def notice_attribution(notice: bytes) -> bytes:
+    _, separator, prior = notice.replace(b"\r\n", b"\n").partition(ATTRIBUTION_MARKER)
+    if not separator or hashlib.sha256(prior).hexdigest() != LEGACY_MIT_SHA:
+        raise ValueError("Reviewed application license or notice differs: prior attribution")
+    return prior
+
+
 def apache_baseline_notice_files(reviewed: dict[str, bytes], version: str,
                                  source: Path, project_license) -> dict[str, bytes]:
     """Keep all published upstream notices and confirm the already-Apache application texts."""
@@ -93,10 +102,18 @@ def apache_baseline_notice_files(reviewed: dict[str, bytes], version: str,
     texts = {
         APP_LICENSE: (source / "LICENSE").read_bytes(),
         APP_NOTICE: (source / "NOTICE").read_bytes(),
-        LEGACY_LICENSE: (source / "LICENSE-MIT.txt").read_bytes(),
     }
     canonical = lambda b: b.replace(b"\r\n", b"\n")
-    for name, data in texts.items():
+    legacy = notice_attribution(texts[APP_NOTICE])
+    baseline_notice = texts[APP_NOTICE]
+    if LEGACY_LICENSE in reviewed:
+        # Older published packages stored this identical text as a companion.
+        if canonical(reviewed[LEGACY_LICENSE]) != legacy:
+            raise ValueError("Reviewed application license or notice differs: prior attribution")
+        intro = canonical(baseline_notice).split(b"\n" + ATTRIBUTION_MARKER, 1)[0]
+        baseline_notice = intro.replace(b'Prior-release terms and attribution are reproduced below. Earlier releases\nretain their original terms. The separately licensed npm demonstration\nretains its own MIT license.', b'Prior MIT license and attribution are preserved in LICENSE-MIT.txt. Earlier\nMIT releases retain their original terms. The separately\nlicensed npm demonstration retains its own MIT license.').replace(
+            b"THIRD_PARTY_NOTICES.txt", b"THIRD-PARTY-NOTICES.txt")
+    for name, data in {**texts, APP_NOTICE: baseline_notice}.items():
         if not data or name not in reviewed or canonical(reviewed[name]) != canonical(data):
             raise ValueError(f"Reviewed application license or notice differs: {name}")
     if hashlib.sha256(canonical(texts[APP_LICENSE])).hexdigest() != APACHE_SHA:
@@ -107,6 +124,7 @@ def apache_baseline_notice_files(reviewed: dict[str, bytes], version: str,
         raise ValueError("Review the prior notice license wording before reuse.")
     output[NOTICES] = output[NOTICES].replace(
         old, b"Third-party components retain their own licenses.", 1)
+    output.pop(LEGACY_LICENSE, None)
     return {**output, **texts}
 
 
@@ -125,8 +143,11 @@ def package_notice_files(reviewed: dict[str, bytes], version: str, source: Path,
         if normalize(reviewed[baseline_name]) != normalize(app):
             raise ValueError("The project license differs from the approved portable package.")
         return output
-    legacy = (source / "LICENSE-MIT.txt").read_bytes()
     notice = (source / "NOTICE").read_bytes()
+    try:
+        legacy = notice_attribution(notice)
+    except ValueError as exc:
+        raise ValueError("Apache transition requires the exact prior attribution in NOTICE.") from exc
     if (project_license != "Apache-2.0"
             or hashlib.sha256(app.replace(b"\r\n", b"\n")).hexdigest() != APACHE_SHA
             or normalize(legacy) != normalize(reviewed[baseline_name])
@@ -135,10 +156,10 @@ def package_notice_files(reviewed: dict[str, bytes], version: str, source: Path,
     if {APP_NOTICE.casefold(), LEGACY_LICENSE.casefold()} & {n.casefold() for n in reviewed}:
         raise ValueError("Baseline contains a reserved application notice path.")
     del output[baseline_name]
-    output.update({APP_LICENSE: app, APP_NOTICE: notice, LEGACY_LICENSE: legacy})
+    output.update({APP_LICENSE: app, APP_NOTICE: notice})
     heading, sep, body = output[NOTICES].partition(b"\n")
     output[NOTICES] = (heading + sep + b"\nDPB application: Apache License 2.0. See the DPB LICENSE and NOTICE"
-                       b" in licenses/. The previous MIT attribution is preserved alongside them."
+                       b" in licenses/. Prior-release attribution is preserved in NOTICE."
                        b" Bundled components retain their own licenses.\n" + body)
     return output
 
