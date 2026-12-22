@@ -1,7 +1,7 @@
 Distribution Builder Pilot 0.2.0 — distribution review notices
 
-DPB application: Apache License 2.0; see LICENSE and NOTICE. The original MIT
-license and attribution are preserved in LICENSE-MIT.txt. The npm example
+DPB application: Apache License 2.0; see LICENSE and NOTICE. Prior-release
+terms and attribution are preserved in NOTICE. The npm example
 keeps the MIT license in its own directory. Bundled components are not relicensed.
 
 The inventory below describes legacy distribution work. For the current Windows

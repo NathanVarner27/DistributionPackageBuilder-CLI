@@ -256,25 +256,41 @@ class PackageTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         source = self.root / 'ApacheSource.zip'
         portable = self.root / 'ApachePortable.zip'
-        with zipfile.ZipFile(source, 'w') as z:
-            for name in ('LICENSE', 'LICENSE-MIT.txt', 'NOTICE', 'pyproject.toml'):
-                z.writestr(name, (root / name).read_bytes())
-        for bad in (None, 'NOTICE', 'LICENSE-MIT.txt'):
-            with zipfile.ZipFile(portable, 'w') as z:
-                z.writestr('licenses/DistributionPackageBuilder-LICENSE.txt', (root / 'LICENSE').read_bytes())
-                z.writestr('licenses/DistributionPackageBuilder-NOTICE.txt',
-                           b'tampered' if bad == 'NOTICE' else (root / 'NOTICE').read_bytes())
-                if bad != 'LICENSE-MIT.txt':
-                    z.writestr('licenses/DistributionPackageBuilder-LICENSE-MIT.txt',
-                               (root / 'LICENSE-MIT.txt').read_bytes())
-                z.writestr('THIRD-PARTY-NOTICES.txt',
-                           'Third-party notices for Distribution Package Builder v0.4.4 (Windows x64)\n')
-                z.writestr('WINDOWS-QUICK-START.txt', 'Distribution Package Builder 0.4.4 | Windows x64\n')
-            if bad is None:
-                d.current_package_text(source, portable, '0.4.4')
-            else:
-                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'license companion'):
+        current = (root / 'NOTICE').read_bytes()
+        marker = b'Prior-release attribution (historical terms; DPB is now Apache-2.0)\n\n'
+        historic = current.replace(b'\r\n', b'\n').partition(marker)[2]
+        for mode, problem in (
+            ('current', None), ('current', 'tampered portable NOTICE'),
+            ('current', 'absent portable NOTICE'), ('current', 'missing attribution in both'),
+            ('current', 'unexpected companion'), ('historic', None),
+            ('historic', 'missing legacy companion'),
+        ):
+            with self.subTest(mode=mode, problem=problem):
+                notice = current
+                if problem == 'missing attribution in both':
+                    notice = current.replace(b'\r\n', b'\n').split(marker, 1)[0]
+                    self.assertNotIn(marker, notice)
+                with zipfile.ZipFile(source, 'w') as z:
+                    for name in ('LICENSE', 'pyproject.toml'):
+                        z.writestr(name, (root / name).read_bytes())
+                    z.writestr('NOTICE', notice)
+                    if mode == 'historic':
+                        z.writestr('LICENSE-MIT.txt', historic)
+                with zipfile.ZipFile(portable, 'w') as z:
+                    z.writestr('licenses/DistributionPackageBuilder-LICENSE.txt', (root / 'LICENSE').read_bytes())
+                    if problem != 'absent portable NOTICE':
+                        z.writestr('licenses/DistributionPackageBuilder-NOTICE.txt',
+                                   b'tampered' if problem == 'tampered portable NOTICE' else notice)
+                    if (mode == 'historic' and problem != 'missing legacy companion') or problem == 'unexpected companion':
+                        z.writestr('licenses/DistributionPackageBuilder-LICENSE-MIT.txt', historic)
+                    z.writestr('THIRD-PARTY-NOTICES.txt',
+                               'Third-party notices for Distribution Package Builder v0.4.4 (Windows x64)\n')
+                    z.writestr('WINDOWS-QUICK-START.txt', 'Distribution Package Builder 0.4.4 | Windows x64\n')
+                if problem is None:
                     d.current_package_text(source, portable, '0.4.4')
+                else:
+                    with self.assertRaisesRegex(ValueError, 'license companion|copyright and notice'):
+                        d.current_package_text(source, portable, '0.4.4')
 
     def test_local_review_cannot_request_draft_creation(self):
         args = self.args(True)

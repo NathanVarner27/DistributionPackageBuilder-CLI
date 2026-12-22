@@ -1087,7 +1087,7 @@ def show_licenses():
         print(text, end='')
         return
     root = Path(__file__).resolve().parent.parent
-    names = ('LICENSE', 'NOTICE', 'LICENSE-MIT.txt', 'THIRD_PARTY_NOTICES.txt')
+    names = ('LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt')
     if not (root / 'pyproject.toml').is_file():
         from importlib.metadata import PackageNotFoundError, distribution
         try:

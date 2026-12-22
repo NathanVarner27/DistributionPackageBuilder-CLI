@@ -183,11 +183,11 @@ class ReleaseAssetsTests(unittest.TestCase):
         root = SCRIPTS.parent.parent
         source = self.root / 'source'
         source.mkdir()
-        for name in ('LICENSE', 'NOTICE', 'LICENSE-MIT.txt'):
+        for name in ('LICENSE', 'NOTICE'):
             (source / name).write_bytes((root / name).read_bytes())
         reviewed = {
             assets.NOTICES: b'Third-party notices for Distribution Package Builder v0.4.1 (Windows x64)\nUpstream notice.',
-            assets.APP_LICENSE: (source / 'LICENSE-MIT.txt').read_bytes(),
+            assets.APP_LICENSE: assets.notice_attribution((source / 'NOTICE').read_bytes()),
             'licenses/Example.txt': b'Example upstream bytes\r\n',
         }
         return source, reviewed
@@ -197,7 +197,8 @@ class ReleaseAssetsTests(unittest.TestCase):
         output = assets.package_notice_files(reviewed, '0.4.4', source, 'Apache-2.0')
         self.assertEqual(output[assets.APP_LICENSE], (source / 'LICENSE').read_bytes())
         self.assertEqual(output[assets.APP_NOTICE], (source / 'NOTICE').read_bytes())
-        self.assertEqual(output[assets.LEGACY_LICENSE], reviewed[assets.APP_LICENSE])
+        self.assertNotIn(assets.LEGACY_LICENSE, output)
+        self.assertEqual(assets.notice_attribution(output[assets.APP_NOTICE]), reviewed[assets.APP_LICENSE])
         self.assertEqual(output['licenses/Example.txt'], reviewed['licenses/Example.txt'])
         self.assertTrue(output[assets.NOTICES].endswith(b'Upstream notice.'))
         self.assertIn(reviewed['licenses/Example.txt'], assets.embedded_notices(output))
@@ -206,7 +207,7 @@ class ReleaseAssetsTests(unittest.TestCase):
     def test_apache_transition_blocks_wrong_metadata_text_or_legacy_notice(self):
         source, reviewed = self.apache_fixture()
         for name, license_id in ((None, 'MIT'), ('LICENSE', 'Apache-2.0'),
-                                 ('LICENSE-MIT.txt', 'Apache-2.0'), ('NOTICE', 'Apache-2.0')):
+                                 ('NOTICE', 'Apache-2.0')):
             before = (source / name).read_bytes() if name else None
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Apache transition'):
                 if name:
