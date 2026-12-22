@@ -12,7 +12,11 @@ permissions:
 
 jobs:
   scoop-upgrade:
-    name: Windows Scoop install, upgrade and uninstall
+    name: Windows Scoop (${{ matrix.mode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh, upgrade]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -26,6 +30,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Test published ZIPs using isolated Scoop
+        env:
+          DPB_TEST_MODE: ${{ matrix.mode }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -96,28 +102,72 @@ jobs:
             }
             $localManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
             if ($localManifest.version -ne $version) { throw "Scoop did not activate $version." }
-            $helpOutput = @(& $shim --help)
+            $helpOutput = if ($version -eq $oldDpbVersion) { @(& pwsh -NoProfile -File $legacyShim --help) } else { @(& $shim --help) }
             if ($LASTEXITCODE -ne 0 -or ($helpOutput -join "`n") -notmatch '(?im)^usage:') {
               throw "The Scoop shim did not return help for $version."
             }
-            $doctor = & $shim doctor
+            $doctor = if ($version -eq $oldDpbVersion) { & pwsh -NoProfile -File $legacyShim doctor } else { & $shim doctor }
             if ($LASTEXITCODE -ne 0) { throw "The Scoop shim did not run doctor for $version." }
             if ((($doctor -join "`n") | ConvertFrom-Json).version -ne $version) {
               throw "The Scoop shim did not launch $version."
             }
           }
 
-          Invoke-GitChecked show "${oldDpbCommit}:bucket/dpb.json" | Set-Content -LiteralPath $manifest -Encoding utf8
-          Invoke-ScoopChecked install dpb/dpb --no-update-scoop --no-cache
-          Assert-DpbVersion $oldDpbVersion
-
-          # Simulate a refreshed bucket without updating the live bucket.
           $candidate = Get-Content -LiteralPath 'bucket/dpb.json' -Raw | ConvertFrom-Json
           if ($candidate.version -notmatch '^\d+\.\d+\.\d+$' -or [version]$candidate.version -le [version]$oldDpbVersion) {
             throw 'The candidate must be a stable version newer than the upgrade baseline.'
           }
-          Copy-Item -LiteralPath 'bucket/dpb.json' -Destination $manifest -Force
-          Invoke-ScoopChecked update dpb --no-cache
+
+          if ($env:DPB_TEST_MODE -eq 'upgrade') {
+            Invoke-GitChecked show "${oldDpbCommit}:bucket/dpb.json" | Set-Content -LiteralPath $manifest -Encoding utf8
+            $baseline = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+            $archiveHash = '59b8971bffff20c4e5d927806b8763e1d547d035f3a5c1a4d41e1ed27b7f2373'
+            $ociDigest = 'sha256:84aeb705d0b57a2194711182e560ee04ff6561c3047abc624bc476e1bb5fbc38'
+            $package = 'nathanvarner27/distributionpackagebuilder-cli'
+            $oldUrl = $baseline.architecture.'64bit'.url
+            if ($baseline.version -ne $oldDpbVersion -or $baseline.architecture.'64bit'.hash -ne $archiveHash) {
+              throw 'Unexpected baseline manifest.'
+            }
+            # The old public release URL returned 404. Read the identical bytes
+            # from the already-published, digest-pinned GHCR bundle into the
+            # isolated Scoop cache; do not publish or recreate the old artifact.
+            $token = (Invoke-RestMethod -Uri "https://ghcr.io/token?service=ghcr.io&scope=repository:${package}:pull").token
+            if (-not $token) { throw 'Anonymous GHCR read token unavailable.' }
+            $headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.oci.image.manifest.v1+json' }
+            $ociFile = Join-Path $isolated 'historical-oci.json'
+            Invoke-WebRequest -Uri "https://ghcr.io/v2/$package/manifests/$ociDigest" -Headers $headers -OutFile $ociFile
+            if ("sha256:" + (Get-FileHash -LiteralPath $ociFile -Algorithm SHA256).Hash.ToLower() -ne $ociDigest) {
+              throw 'Historical GHCR manifest digest mismatch.'
+            }
+            $oci = Get-Content -LiteralPath $ociFile -Raw | ConvertFrom-Json
+            $layer = @($oci.layers | Where-Object {
+              $_.digest -eq "sha256:$archiveHash" -and
+              $_.annotations.'org.opencontainers.image.title' -eq 'DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip'
+            })
+            if ($layer.Count -ne 1) { throw 'Exact historical portable ZIP layer not found.' }
+
+            # Scoop cache_path in the pinned version uses the first seven
+            # hex characters of the SHA256 of the manifest URL.
+            $stream = [IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($oldUrl))
+            try { $urlHash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash.ToLower().Substring(0, 7) }
+            finally { $stream.Dispose() }
+            New-Item -ItemType Directory -Force -Path $env:SCOOP_CACHE | Out-Null
+            $cached = Join-Path $env:SCOOP_CACHE "dpb#$oldDpbVersion#$urlHash.zip"
+            Invoke-WebRequest -Uri "https://ghcr.io/v2/$package/blobs/sha256:$archiveHash" -Headers @{ Authorization = "Bearer $token" } -OutFile $cached
+            if ((Get-FileHash -LiteralPath $cached -Algorithm SHA256).Hash.ToLower() -ne $archiveHash) {
+              throw 'Historical portable ZIP checksum mismatch.'
+            }
+            Write-Host 'PASS: Exact historical Scoop ZIP recovered from pinned public GHCR digest.'
+            Invoke-ScoopChecked install dpb/dpb --no-update-scoop
+            Assert-DpbVersion $oldDpbVersion
+            Copy-Item -LiteralPath 'bucket/dpb.json' -Destination $manifest -Force
+            Invoke-ScoopChecked update dpb --no-cache
+          } elseif ($env:DPB_TEST_MODE -eq 'fresh') {
+            Copy-Item -LiteralPath 'bucket/dpb.json' -Destination $manifest -Force
+            Invoke-ScoopChecked install dpb/dpb --no-update-scoop --no-cache
+          } else {
+            throw 'Unknown test route.'
+          }
           Assert-DpbVersion $candidate.version
           if (Test-Path -LiteralPath $legacyShim) { throw 'The legacy PowerShell shim survived the upgrade.' }
           $runtimeCheck = @(& $shim --runtime-check)
@@ -130,4 +180,4 @@ jobs:
           if ((Test-Path -LiteralPath $shim) -or (Test-Path -LiteralPath $legacyShim) -or (Test-Path -LiteralPath $installed)) {
             throw 'Scoop did not remove the DPB shim or current installation.'
           }
-          Write-Host "PASS: Windows Scoop installed $oldDpbVersion, upgraded to $($candidate.version), ran the shim for both versions, and uninstalled DPB."
+          Write-Host "PASS: Windows Scoop $env:DPB_TEST_MODE route verified $($candidate.version), ran the shim and uninstalled DPB."
