@@ -16,7 +16,7 @@ Distribution Package Builder (DPB) is a local-first release preparation tool wit
 Get-FileHash -Algorithm SHA256 -LiteralPath '.\DPB-0.5.0-Windows-Python.zip'
 ```
 
-Upgrading from v0.4.7? The GitHub ZIP is a separate copy, not an in-place upgrade of a Store or package-manager installation. Those channels were not updated as part of v0.5.0. If you need the older Windows x64 portable EXE, use the [v0.4.7 release](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7) and its `SHA256SUMS.txt`. That EXE is unsigned and requires the separately installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+Upgrading from v0.4.7? The GitHub ZIP is a separate copy, not an in-place upgrade of a Store or package-manager installation. Use the channel-specific instructions below for Store or Scoop installations. If you need the older Windows x64 portable EXE, use the [v0.4.7 release](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.4.7) and its `SHA256SUMS.txt`. That EXE is unsigned and requires the separately installed [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 
 ### What's new in v0.5.0
 
@@ -29,17 +29,17 @@ Upgrading from v0.4.7? The GitHub ZIP is a separate copy, not an in-place upgrad
 
 Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The Store package version is **0.4.7.0** (DPB CLI v0.4.7). To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`.
 
-### Install with Scoop (Windows x64)
+### Install or update with Scoop (Windows x64)
 
-Install the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) first if it is not already installed. In a standard PowerShell window with Scoop installed:
+Install a supported Python **3.12, 3.13, or 3.14** before installing or upgrading to DPB v0.5.0. Unlike v0.4.7, the Scoop download is the Python-required ZIP, not a standalone EXE. Scoop does not install Python for this package.
 
 ```powershell
 scoop bucket add dpb https://github.com/NathanVarner27/DistributionPackageBuilder-CLI
 scoop install dpb/dpb
-dpb --help
+dpb --runtime-check
 ```
 
-This repository hosts the [DPB Scoop manifest](bucket/dpb.json). The Scoop manifest installs **v0.4.7** from the checksummed portable ZIP on GitHub Releases. If you already installed an earlier version from this bucket, refresh your buckets with `scoop update`, then run `scoop update dpb`. This is the project's own bucket, not a Scoop Extras listing. To remove DPB, run `scoop uninstall dpb`.
+If DPB is already installed, run `scoop update` to refresh the bucket, then `scoop update dpb` and `dpb --runtime-check`. If the launcher cannot find Python, see **READ-ME.txt** in the installed folder for supported locations and how to use a known Python path. This is the project's own [Scoop bucket](bucket/dpb.json), not Scoop Extras. Remove the Scoop copy with `scoop uninstall dpb`.
 
 ## What you can do
 
@@ -88,7 +88,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.5.0 is available on [GitHub Releases](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.5.0) as a Windows ZIP that uses an existing Python installation. Version 0.4.7 remains available through this project’s Scoop bucket, as a file bundle on GitHub Packages, and in the Microsoft Store. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.5.0 is available on [GitHub Releases](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.5.0), [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli), and through this project’s Scoop bucket. These all use the Windows ZIP that requires existing Python. Microsoft Store remains at v0.4.7. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.

@@ -1,24 +1,19 @@
 {
-    "version": "0.4.7",
+    "version": "0.5.0",
     "description": "Command-line tools for preparing, verifying, and reviewing software releases.",
     "homepage": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.4.7/DistributionPackageBuilder-v0.4.7-Windows-x64-Portable.zip",
-            "hash": "59b8971bffff20c4e5d927806b8763e1d547d035f3a5c1a4d41e1ed27b7f2373"
+            "url": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0/DPB-0.5.0-Windows-Python.zip",
+            "hash": "bbe161575bc397f72258128c7f24db0bc2cb644d6117008531e07947fe515dd2"
         }
     },
-    "bin": "dpb.ps1",
-    "notes": "Requires the Microsoft Visual C++ v14 x64 Redistributable, installed separately: https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist",
-    "pre_install": [
-        "$launcher = @'",
-        "$root = Split-Path -Parent $PSScriptRoot",
-        "$exe = Join-Path $root '0.4.7\\Distribution-Package-Builder-v0.4.7-Windows-x64.exe'",
-        "if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The versioned DPB executable is missing.' }",
-        "& $exe @args",
-        "exit $LASTEXITCODE",
-        "'@",
-        "Set-Content -LiteralPath (Join-Path $dir 'dpb.ps1') -Value $launcher -Encoding ASCII -ErrorAction Stop"
-    ]
+    "bin": [
+        [
+            "Start-DPB.cmd",
+            "dpb"
+        ]
+    ],
+    "notes": "Requires an existing Python 3.12, 3.13, or 3.14 that the Windows launcher can find. This update does not install or bundle Python. See READ-ME.txt for supported locations."
 }
