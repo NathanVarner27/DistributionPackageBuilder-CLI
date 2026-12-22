@@ -266,7 +266,10 @@ class PackageTests(unittest.TestCase):
             ('historic', 'missing legacy companion'),
         ):
             with self.subTest(mode=mode, problem=problem):
-                notice = current if problem != 'missing attribution in both' else current.split(marker)[0]
+                notice = current
+                if problem == 'missing attribution in both':
+                    notice = current.replace(b'\r\n', b'\n').split(marker, 1)[0]
+                    self.assertNotIn(marker, notice)
                 with zipfile.ZipFile(source, 'w') as z:
                     for name in ('LICENSE', 'pyproject.toml'):
                         z.writestr(name, (root / name).read_bytes())
