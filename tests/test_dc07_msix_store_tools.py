@@ -58,6 +58,37 @@ class StoreMSIX(unittest.TestCase):
         self.assertEqual(s.inspect(path,res['package_sha256'])['expected_hash_status'],'MATCH')
         self.assertEqual(s.inspect(path,'0'*64)['expected_hash_status'],'MISMATCH')
 
+    def test_makeappx_encoded_spaces_match_literal_stage_bytes(self):
+        nested = self.stage / 'Review Tools'
+        nested.mkdir()
+        (nested / 'review_tools.py').write_bytes(b'unchanged contents')
+
+        def encoded_packer(_sdk, stage, package):
+            with ZipFile(package, 'w') as z:
+                for path in stage.rglob('*'):
+                    if path.is_file():
+                        name = path.relative_to(stage).as_posix().replace(' ', '%20')
+                        z.write(path, name)
+                for name in ('AppxBlockMap.xml','[Content_Types].xml'):
+                    z.writestr(name, 'fixture')
+
+        package, receipt = s.build(self.stage, Path('makeappx.exe'), self.out, encoded_packer)
+        self.assertEqual(receipt['staged_members_verified'], 4)
+        self.assertIn('review tools/review_tools.py', receipt['staged_sha256'])
+        self.assertEqual(s.inspect(package)['manifest_references_missing'], [])
+
+    def test_encoded_unsafe_names_and_collisions_are_rejected(self):
+        invalid = ('%2e%2e/escape', 'Review%2fTools/x.py', 'Review%5cTools/x.py',
+                   'bad%00.exe', 'bad%3A.exe', 'bad%ff.exe', 'bad%2.exe',
+                   'name%20', 'Appx%4danifest.xml')
+        for index, name in enumerate(invalid):
+            with self.subTest(name=name):
+                package = self.root / f'unsafe{index}.msix'
+                self.pack(None, self.stage, package, name)
+                with self.assertRaises(ValueError):
+                    s.inspect(package)
+        self.assertEqual(s.package_member_name('literal%2520name.txt'), 'literal%20name.txt')
+
     def test_package_diff_fails_and_no_receipt(self):
         def extra(sdk,stage,pkg):self.pack(sdk,stage,pkg,'unapproved.exe')
         with self.assertRaisesRegex(ValueError,'does not match'):

@@ -10,6 +10,7 @@ from tempfile import mkdtemp
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
+from urllib.parse import unquote
 from .static_tools import folder, path_prompt, public_link, regular, sha, text_prompt
 
 PACKAGE_NS='http://schemas.microsoft.com/appx/manifest/foundation/windows10'
@@ -39,6 +40,26 @@ def safe_name(name):
             and all(x not in ('','.','..') and x==x.rstrip(' .') for x in s.split('/')),
             'Unsafe Windows package path.')
     return s
+
+
+def package_member_name(name):
+    """Map an OPC part name to its literal Windows package path exactly once."""
+    # MakeAppx stores e.g. Review Tools as Review%20Tools. Decode each
+    # component separately, never allow an escape to introduce a separator,
+    # and retain all existing path, collision and traversal checks.
+    name = safe_name(name)
+    parts = []
+    for part in name.split('/'):
+        require(not re.search(r'%(?![0-9A-Fa-f]{2})', part),
+                'Malformed MSIX part escape.')
+        try:
+            decoded = unquote(part, encoding='utf-8', errors='strict')
+        except UnicodeDecodeError as exc:
+            raise ValueError('Invalid UTF-8 MSIX part escape.') from exc
+        require('/' not in decoded and chr(92) not in decoded,
+                'MSIX part escape introduces a path separator.')
+        parts.append(decoded)
+    return safe_name('/'.join(parts))
 
 
 def check_console_alias(app):
@@ -98,9 +119,9 @@ def zip_payload(path):
         found={}
         for member in info:
             if member.is_dir():
-                safe_name(member.filename.rstrip('/'))
+                package_member_name(member.filename.rstrip('/'))
                 continue
-            n=safe_name(member.filename)
+            n=package_member_name(member.filename)
             k=n.lower()
             require(k not in found and not stat.S_ISLNK(member.external_attr >> 16),
                     'Archive has duplicate file names or symlinks.')
