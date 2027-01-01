@@ -135,6 +135,41 @@ def _build_inputs(version):
     return repo, git, commit, files, baseline, output
 
 
+def build_app_only_release(version):
+    """Prepare current DPB Python-required ZIPs from an exact trusted source commit."""
+    checkout = _review_checkout()
+    if checkout is None:
+        return
+    repo, git = checkout
+    worker = 'Prepare-DPB-AppOnlyRelease.py'
+    selected = _enter_commit(git, repo, version, 'Full reviewed DPB source commit (Enter cancels): ',
+                             WORKER_DIR, (worker,))
+    if selected is None:
+        return
+    commit, files = selected
+    baseline = _enter_local_path('Exact public DPB 0.5.0 WinGet-ready ZIP')
+    if baseline is None:
+        return
+    launcher_source = _enter_local_path('Exact public DPB 0.5.0 launcher source ZIP')
+    if launcher_source is None:
+        return
+    output = _enter_local_path('Existing output parent outside the source checkout', directory=True, outside=repo)
+    if output is None:
+        return
+    print('Build Python-required ZIPs from the exact commit; reuse only the pinned reviewed launcher. '
+          'No downloads, signing, installation or publication.')
+    if ask('Type BUILD APP ONLY (Enter cancels): ') != 'BUILD APP ONLY':
+        print('Cancelled. Nothing was built.')
+        return
+    with tempfile.TemporaryDirectory(prefix='DPB-AppOnlyTools-') as temp:
+        path = Path(temp) / worker
+        path.write_bytes(files[worker])
+        result = subprocess.run([sys.executable, '-I', '-B', str(path), '--repo', str(repo),
+                                 '--commit', commit, '--version', version, '--baseline', str(baseline),
+                                 '--launcher-source', str(launcher_source), '--output', str(output)], cwd=repo)
+    require(result.returncode == 0, 'App-only release build stopped; nothing uploaded.')
+
+
 def build_local_release(version):
     inputs = _build_inputs(version)
     if inputs is None:

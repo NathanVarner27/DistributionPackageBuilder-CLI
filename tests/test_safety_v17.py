@@ -97,7 +97,7 @@ class V17(unittest.TestCase):
     def test_winget_draft(self):
         data={'source_sha':'a'*40,'hashes':{n.evidence.EXE:'b'*64},'native_ci':{'passed':True}}
         with tempfile.TemporaryDirectory() as td,patch.object(n,'verified_assets',return_value=data),patch.object(n.v,'save',return_value='receipt'):
-            r=n.manifest_draft('root','record','asset',td,'NathanVarner27.ProjectShell','PREPARE TESTED WINGET DRAFT');s=Path(r['manifest']).read_text();self.assertIn('Silent: "--silent"',s);self.assertIn('SilentWithProgress: "--silent-with-progress"',s);self.assertFalse(r['submission_ready'])
+            r=n.manifest_draft('root','record','asset',td,'NathanVarner27.ProjectShell','PREPARE TESTED WINGET DRAFT',privacy={'required':True,'url':n.winget.manifest.PROJECTSHELL_PRIVACY},schema=n.winget.manifest.Schema('1.28.0'));s=Path(r['manifest']).read_text();self.assertIn('Silent: "--silent"',s);self.assertIn('SilentWithProgress: "--silent-with-progress"',s);self.assertFalse(r['submission_ready'])
     def test_winget_invalid(self):
         with patch.object(n,'verified_assets') as v:
             with self.assertRaises(SafetyError):n.manifest_draft(None,None,None,None,'bad','PREPARE TESTED WINGET DRAFT')

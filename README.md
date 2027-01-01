@@ -28,6 +28,16 @@ For desktop package managers that require an EXE entry point, a separate [WinGet
 - **Channel-specific source copies:** Set version and channel labels for a separate source folder or ZIP without modifying your checkout.
 - **Market Readiness and Privacy & Security:** Review exact local artifacts, licenses and privacy findings. A local review is not a provider certification or a release approval.
 
+<!-- DPB RELEASE NOTES v0.6.0 BEGIN -->
+### What's new in v0.6.0
+
+- **WinGet preflight:** review the current official manifest schema, privacy-policy applicability and exact installer file before preparing a manifest. An unavailable or incompatible validator is a blocker, not approval.
+- **Release documentation layout:** choose one ongoing README with explicitly marked version sections (default) or separate version notes for each application. Distribution Center prepares a reviewed copy; existing notes are not removed or overwritten.
+- **Optional local SSH-signed tags:** in Settings → Privacy & Security → Local SSH signing, choose masked input (default) or visible typing, and optionally save a verified key's passphrase in Windows Credential Manager. Saving requires explicit approval, and a stored passphrase remains accessible to programs running as your Windows account. DPB does not intercept external Git/GPG prompts, push a tag, or publish a release.
+- **Other distribution metadata:** Store readiness checks require a reviewed privacy-policy URL, and the Chocolatey recipe identifies its package source. These checks do not constitute provider approval.
+
+<!-- DPB RELEASE NOTES v0.6.0 END -->
+
 ### Install from Microsoft Store (Windows x64)
 
 Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The Store package was at **0.4.7.0** before the v0.5.0.0 submission for certification. The new package requires existing Python 3.12–3.14 and Windows .NET Framework. To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`; after the new version is available, `dpbstore.exe --runtime-check` verifies its source files. Check the Store for the currently available version.
@@ -153,7 +163,9 @@ is an optional GitHub account setting under **SSH and GPG keys**. It displays
 verification statuses, including for unsigned commits attributed to you, but
 does not enable signing. Git signature verification is separate from signing a
 Windows executable, installer, or MSIX. DPB's guidance does not modify your
-signing settings or override your repository's signing rules.
+signing settings or override your repository's signing rules. In development
+versions with the local SSH signing option, DPB can create and verify one
+reviewed local tag with an existing key; publishing remains separate.
 
 Use `dbp` for new scripts. The older `gpb` command and Python import are compatibility aliases for the same project.
 

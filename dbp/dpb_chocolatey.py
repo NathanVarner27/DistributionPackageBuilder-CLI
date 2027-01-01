@@ -12,6 +12,9 @@ REPO = "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI"
 URL = f"{REPO}/releases/download/v{VERSION}/{ASSET}"
 CHECKSUM = "bbe161575bc397f72258128c7f24db0bc2cb644d6117008531e07947fe515dd2"
 SOURCE = "3a3c03f0b5f44fd3c3d64081c28537149bd7a222"
+# This recipe was added after the application release. Link the reviewed recipe
+# source, not the application source tree that predates it.
+RECIPE_SOURCE = "694e449466ca4ded829e12ec26021961ee932921"
 
 NUSPEC = f"""<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
@@ -32,6 +35,7 @@ All source licenses and notices are retained in the downloaded ZIP.</description
     <releaseNotes>{REPO}/releases/tag/v{VERSION}</releaseNotes>
     <tags>dpb cli packaging release windows portable</tags>
     <projectSourceUrl>{REPO}/tree/{SOURCE}</projectSourceUrl>
+    <packageSourceUrl>{REPO}/blob/{RECIPE_SOURCE}/dbp/dpb_chocolatey.py</packageSourceUrl>
     <docsUrl>{REPO}/blob/main/README.md</docsUrl>
     <bugTrackerUrl>{REPO}/issues</bugTrackerUrl>
   </metadata>

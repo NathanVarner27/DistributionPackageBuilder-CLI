@@ -90,8 +90,8 @@ def menu():
             elif n=='6': r=store(root)
             elif n=='7': r=ef.readiness(root)
             elif n=='8':
-                a,b=pair(root); r=ef.draft(root,a,b,input('Existing draft parent [Downloads]: ').strip() or str(Path.home()/'Downloads'),input('Proposed package identifier: ').strip(),input('Reviewed silent switch: ').strip(),input('Reviewed silent-with-progress switch: ').strip(),input('Type PREPARE LOCAL WINGET DRAFT: ').strip())
-            elif n=='9': r=ef.validate(input('Manifest path: ').strip().strip('"'),input('Type VALIDATE LOCAL MANIFEST: ').strip())
+                a,b=pair(root); r=ef.draft(root,a,b,input('Existing draft parent [Downloads]: ').strip() or str(Path.home()/'Downloads'),input('Proposed package identifier: ').strip(),input('Reviewed silent switch: ').strip(),input('Reviewed silent-with-progress switch: ').strip(),input('Type PREPARE LOCAL WINGET DRAFT: ').strip(),privacy=ef.prompt_privacy())
+            elif n=='9': r=ef.prompt_validate()
             elif n=='10':
                 for i,s in ef.STEPS.items(): print(f'{i}. {s}')
                 steps=ef.selection(input('Select all or ranges: ')); print('Selected:',steps); r=ef.run_plan(root,steps,input('Type RUN SELECTED PREPARATION: ').strip())

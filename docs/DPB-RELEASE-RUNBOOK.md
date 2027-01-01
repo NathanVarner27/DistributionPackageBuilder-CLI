@@ -6,6 +6,27 @@ repository. Users should download from [GitHub Releases](https://github.com/Nath
 Release preparation writes local candidates. Draft upload does not publish. The
 updater is a separate, per-user Windows command.
 
+## Python-required app-only releases (v0.6.0 onward)
+
+The current release format does **not** bundle Python, PyInstaller, or a standalone
+runtime. Use Distribution Center → 22 → **Build reviewed Python-required app-only
+ZIPs (source checkout)**, or the exact source worker
+`scripts/release_prep/Prepare-DPB-AppOnlyRelease.py`. It requires a full reviewed
+Git commit matching the requested version, the exact public v0.5.0 WinGet-ready ZIP
+and its launcher source ZIP, and a new output folder outside the checkout. The
+builder pins both input hashes, reuses the version-independent reviewed launcher,
+and verifies each committed Git blob and output ZIP. It writes no external state,
+and does not download, install, sign, or publish.
+
+For a release, use the successful exact main-commit Windows CI build and package
+acceptance. GitHub Releases, GitHub Packages, Scoop and Chocolatey use the app-only
+ZIP; WinGet uses the separate ZIP with the launcher. Microsoft Store is a separate
+MSIX acceptance/submission using the existing product identity. A provider
+submission is not approval; retain the previous version until the new one is
+available. Release notes belong in the single README's exact version section.
+The standalone historical procedure below remains for reviewed historical builds
+only; it does not generate this Python-required release format.
+
 ## 1. Pin the tested source
 
 Prepare the version bump and `RELEASE_NOTES-v<version>.md` on a review branch.

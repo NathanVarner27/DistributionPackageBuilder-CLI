@@ -76,6 +76,7 @@ def inspect(repo, tag, source='HEAD'):
 
 def menu(default_repo=None):
     print(GITHUB_SIGNING_NOTE)
+    print('For DPB-managed SSH tag signing and optional local passphrase storage, use Settings > Privacy & Security > Local SSH signing and passphrases.')
     print('Run this only on a Git checkout you trust. No files, keys or GitHub settings are changed.')
     if default_repo and Path(default_repo).is_dir():
         print('Selected Git folder: ' + str(default_repo))

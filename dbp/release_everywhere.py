@@ -162,7 +162,7 @@ def display(profile, rows, mode):
     print('No channel contacted. No files built, submitted or published.')
 
 
-def menu(profile, saved_profiles):
+def menu(profile, saved_profiles, *, selected=None):
     mode = choose([('update', 'Update Everywhere dry run (existing listings)'),
                    ('publish', 'Publish Everywhere dry run (first listings)')])
     if mode is None:
@@ -184,9 +184,14 @@ def menu(profile, saved_profiles):
                          ('pin', 'Pin a reviewed DPB source variant to one channel'),
                          ('build_pin', 'Pin private Windows build files for GitHub Releases'),
                          ('github_handoff', 'Export GitHub draft handoff (offline)'),
-                         ('market_readiness', 'Market Readiness: review exact local files')])
+                         ('market_readiness', 'Market Readiness: review exact local files'),
+                         ('readme_updates', 'README layout and reviewed documentation update')])
         if action is None:
             return
+        if action == 'readme_updates':
+            from .readme_updates import menu as readme_menu
+            readme_menu(profile, selected)
+            continue
         if action == 'market_readiness':
             from .market_readiness import menu as readiness_menu
             readiness_menu(build_pin)

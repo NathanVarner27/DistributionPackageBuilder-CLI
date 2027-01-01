@@ -94,6 +94,64 @@ def zip_rows(z, maximum):
     return files
 
 
+def reviewed_notes(z, entries, version):
+    """Exact version only. Preserve legacy files; require unambiguous source."""
+    tag = 'v' + version
+    named = [name for name in (f'RELEASE_NOTES-{tag}.md', f'README-{tag}.md')
+             if name in entries]
+    if len(named) > 1:
+        raise ValueError('Multiple standalone notes files claim this version')
+    body = None
+    # Marked sections are the explicit opt-in to a single README. An ordinary
+    # legacy README with no markers is not interpreted or sent as release notes.
+    if 'README.md' in entries:
+        if entries['README.md'].file_size > 2 * 1024**2:
+            raise ValueError('README exceeds the local notes review size limit')
+        else:
+            raw = z.read(entries['README.md'])
+            if b'<!-- DPB RELEASE NOTES ' in raw:
+                text = raw.decode('utf-8-sig')
+                pattern = re.compile(r'^<!-- DPB RELEASE NOTES ([A-Za-z0-9][A-Za-z0-9.+_-]{0,70}) (BEGIN|END) -->$')
+                offset = 0
+                current = None
+                seen = set()
+                for line in text.splitlines(keepends=True):
+                    label = line.rstrip('\r\n')
+                    if '<!-- DPB RELEASE NOTES ' in label:
+                        marker = pattern.fullmatch(label)
+                        if not marker:
+                            raise ValueError('Malformed README release-note marker')
+                        key, action = marker.groups()
+                        key = key.casefold()
+                        if action == 'BEGIN':
+                            if current is not None or key in seen:
+                                raise ValueError('Duplicate or nested README version sections')
+                            current = key, offset + len(line)
+                            seen.add(key)
+                        else:
+                            if current is None or current[0] != key:
+                                raise ValueError('Unmatched README version section')
+                            if key == tag.casefold():
+                                body = text[current[1]:offset].encode('utf-8')
+                            current = None
+                    offset += len(line)
+                if current is not None:
+                    raise ValueError('Incomplete README version section')
+    if body is not None and named:
+        raise ValueError('README and standalone notes both claim this version')
+    if body is None and named:
+        note = entries[named[0]]
+        if not 0 < note.file_size <= 65536:
+            raise ValueError('Missing or oversized reviewed release notes: ' + named[0])
+        body = z.read(note)
+    if body is None or not 0 < len(body) <= 65536 or not body.strip():
+        raise ValueError('Missing or oversized reviewed release notes for ' + tag)
+    text = body.decode('utf-8-sig')
+    if re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]', text):
+        raise ValueError('Control characters in reviewed release notes')
+    return body
+
+
 def source_checks(candidate, reference, version, commit):
     with zipfile.ZipFile(candidate) as z, zipfile.ZipFile(reference) as expected:
         a, b = zip_rows(z, 5000), zip_rows(expected, 5000)
@@ -105,10 +163,7 @@ def source_checks(candidate, reference, version, commit):
                     raise ValueError(f'Source differs from the tested commit: {n}')
         if tomllib.loads(z.read(a['pyproject.toml']).decode('utf-8'))['project']['version'] != version:
             raise ValueError('Project version does not match the requested release')
-        notes = f'RELEASE_NOTES-v{version}.md'
-        if notes not in a or not 0 < a[notes].file_size <= 65536:
-            raise ValueError(f'Missing or oversized reviewed release notes: {notes}')
-        return z.read(a[notes])
+        return reviewed_notes(z, a, version)
 
 
 def portable_checks(portable, exe_name, exe_hash):
@@ -349,7 +404,7 @@ def run(args):
         print(f'{visibility} destination: {SLUG}\nTag: {tag}\nCommit: {args.commit}\nCI: {ci}')
         for n, h in expected.items():
             print(f'{h}  {n}')
-        print(f'Release notes: RELEASE_NOTES-{tag}.md from tested commit')
+        print(f'Release notes: exact {tag} section or standalone Markdown file from tested commit')
         if not blocked:
             print('GitHub verified both exact signatures.' if signed_tag_object else
                   'WARNING: GitHub signatures are not required or checked in this draft mode.')

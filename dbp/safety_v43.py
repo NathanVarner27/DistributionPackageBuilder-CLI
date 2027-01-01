@@ -5,6 +5,7 @@ from urllib.parse import quote,urlsplit
 from . import safety_v42 as prior,safety_v38 as lookup,safety_v12 as validator
 from .distribution_safety import SafetyError,digest
 from .core import GPBError
+from . import winget_manifest as manifest
 v=prior.v; profiles=prior.profiles; m=prior.prior.m
 
 def scalar(s):
@@ -42,27 +43,50 @@ def public_readback(url,row,opener=None):
         raise SafetyError('Public installer lookup failed') from None
     except urllib.error.URLError:raise SafetyError('Public installer lookup unavailable') from None
 
-def manifest_text(p,row,identifier,publisher,name,license,description,architecture,silent,progress):
+def manifest_text(p,row,identifier,publisher,name,license,description,architecture,silent,progress,*,privacy=None,schema=None,scope='user'):
+    """Return all three community manifest texts, never a deprecated singleton."""
     lookup.identifier_path(identifier)
-    if architecture not in ('x64','x86','arm64'):raise SafetyError('Invalid architecture')
-    q=scalar
-    return '\n'.join(['# LOCAL HANDOFF ONLY - not authorized for submission','PackageIdentifier: '+q(identifier),'PackageVersion: '+q(p['version']),'PackageLocale: en-US','Publisher: '+q(publisher),'PackageName: '+q(name),'License: '+q(license),'ShortDescription: '+q(description),'InstallerType: exe','Scope: user','InstallerSwitches:','  Silent: '+q(silent),'  SilentWithProgress: '+q(progress),'Installers:','- Architecture: '+architecture,'  InstallerUrl: '+q(installer_url(p,row['name'])),'  InstallerSha256: '+row['sha256'].upper(),'ManifestType: singleton','ManifestVersion: 1.6.0',''])
+    policy=manifest.privacy_review((privacy or {}).get('required'),(privacy or {}).get('url',''),
+                                    projectshell=p['repository'].casefold()=='nathanvarner27/projectshell')
+    return manifest.documents(schema or manifest.current_schema(),policy,identifier=identifier,
+                              version=p['version'],publisher=publisher,name=name,license=license,
+                              description=description,architecture=architecture,silent=silent,progress=progress,
+                              url=installer_url(p,row['name']),sha256=row['sha256'],scope=scope)
 
-def winget_handoff(profile,folder,exe,identifier,publisher,name,license,description,architecture,silent,progress,parent,approval):
+
+def winget_handoff(profile,folder,exe,identifier,publisher,name,license,description,architecture,silent,progress,parent,approval,*,privacy=None,schema=None,scope='user'):
     if approval!='PREPARE WINGET HANDOFF':raise SafetyError('Explicit handoff approval required')
     r,_=profiles.load_profile(profile);p=profiles.prepare_saved(profile,folder,['winget'],'REVIEW SAVED DISTRIBUTION')['plan']
     rows=[x for x in p['artifacts'] if x['name']==exe and exe.lower().endswith('.exe')]
     if len(rows)!=1:raise SafetyError('Exact attested EXE required')
-    row=rows[0];body=manifest_text(p,row,identifier,publisher,name,license,description,architecture,silent,progress)
+    row=rows[0]
+    lookup.identifier_path(identifier)
+    policy=manifest.privacy_review((privacy or {}).get('required'),(privacy or {}).get('url',''),
+                                    projectshell=p['repository'].casefold()=='nathanvarner27/projectshell')
+    schema=schema or manifest.current_schema()
+    # Check all proposed fields before reading identifier or installer bytes.
+    manifest_text(p,row,identifier,publisher,name,license,description,architecture,silent,progress,
+                  privacy=policy,schema=schema,scope=scope)
     parent=v.root_path(parent);source=v.root_path(r['source_folder']);art=v.root_path(folder)
     if any(parent.is_relative_to(x) or x.is_relative_to(parent) for x in (source,art)) and (parent.is_relative_to(source) or parent.is_relative_to(art)):raise SafetyError('Output must not modify source or artifact folder')
     remote=lookup.winget_lookup(identifier);url=installer_url(p,exe);readback=public_readback(url,row)
     if not profiles.exact_folder(folder,p):raise SafetyError('Artifact inventory changed')
-    out=Path(tempfile.mkdtemp(prefix='DBP-WinGet-DRAFT-',dir=parent));f=out/(identifier+'.yaml');f.write_text(body,encoding='utf8');h=digest(f)
-    check=validator.validate(f,'VALIDATE LOCAL MANIFEST')
-    if digest(f)!=h or not profiles.exact_folder(folder,p):raise SafetyError('Handoff changed during validation')
-    result={'distribution':p,'manifest':str(f),'manifest_sha256':h,'schema_validation_passed':check['schema_validation_passed'],'identifier_lookup':remote,'installer_url':url,'public_installer':readback,'switches_independently_verified':False,'architecture_and_scope_independently_verified':False,'submission_authorized':False,'public_mutations':False,'blockers':['Independent shared and destination review outstanding','Identifier ownership, alternate casing and pending PRs not verified','Installer switches, architecture and scope require evidence']+([] if readback['verified'] else ['Public installer unavailable'])+([] if check['schema_validation_passed'] else ['Manifest schema validation failed'])}
+    check=manifest.write_set(parent,schema,policy,identifier=identifier,version=p['version'],
+                             publisher=publisher,name=name,license=license,description=description,
+                             architecture=architecture,silent=silent,progress=progress,url=url,
+                             sha256=row['sha256'],scope=scope)
+    if not profiles.exact_folder(folder,p):raise SafetyError('Artifact inventory changed during validation')
+    result={**check,'distribution':p,'identifier_lookup':remote,'installer_url':url,'public_installer':readback,'switches_independently_verified':False,'architecture_and_scope_independently_verified':False,'submission_authorized':False,'public_mutations':False,'blockers':['Independent shared and destination review outstanding','Identifier ownership, alternate casing and pending PRs not verified','Installer switches, architecture and scope require evidence']+([] if readback['verified'] else ['Public installer unavailable'])+([] if check['schema_validation_passed'] else ['Manifest schema validation failed or unavailable'])}
     result['record']=v.save('du05ude5-winget-handoff',result);return result
+
+
+def prompt_winget_handoff(profile,folder):
+    _,p=profiles.load_profile(profile)
+    args=[input(x).strip() for x in ('Exact installer filename: ','Package identifier: ','Publisher: ','Package name: ','License: ','Short description: ','Architecture: ','Silent switch: ','Silent with progress switch: ','Existing output parent: ')]
+    scope=input('Verified installer scope (user / machine): ').strip()
+    privacy=manifest.prompt_privacy(projectshell=p['repository'].casefold()=='nathanvarner27/projectshell',ask=input)
+    print('This checks current official Microsoft schema metadata and the exact public installer bytes. No manifests are submitted.')
+    return winget_handoff(profile,folder,*args,input('Type PREPARE WINGET HANDOFF: ').strip(),privacy=privacy,scope=scope)
 
 def store_packet(path,name,publisher,approval):
     if approval!='PREPARE STORE HANDOFF':raise SafetyError('Explicit handoff approval required')
@@ -78,7 +102,7 @@ def menu():
             if n=='0':return
             if n=='3':prior.menu();continue
             if n=='1':
-                profile,folder=prior.prior.choose();out=winget_handoff(profile,folder,*[input(x).strip() for x in ('Exact installer filename: ','Package identifier: ','Publisher: ','Package name: ','License: ','Short description: ','Architecture: ','Silent switch: ','Silent with progress switch: ','Existing output parent: ','Type PREPARE WINGET HANDOFF: ')])
+                profile,folder=prior.prior.choose();out=prompt_winget_handoff(profile,folder)
             elif n=='2':out=store_packet(input('MSIX path: ').strip().strip('"'),input('Entered reserved Name: ').strip(),input('Entered reserved Publisher: ').strip(),input('Type PREPARE STORE HANDOFF: ').strip())
             else:continue
             print(json.dumps(out,indent=2),flush=True)
