@@ -1,0 +1,59 @@
+name: DPB v0.6.0 exact Chocolatey package review (NO PUBLICATION)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - scripts/chocolatey/Prepare-DPB-v060.py
+      - scripts/chocolatey/Test-DPB-v060Chocolatey.ps1
+      - .github/workflows/dpb-v060-chocolatey-review.yml
+  push:
+    branches: [main]
+    paths:
+      - scripts/chocolatey/Prepare-DPB-v060.py
+      - scripts/chocolatey/Test-DPB-v060Chocolatey.ps1
+      - .github/workflows/dpb-v060-chocolatey-review.yml
+permissions:
+  contents: read
+  attestations: read
+jobs:
+  lifecycle:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12'
+      - name: Build exact nupkg, test fresh and upgrade, scan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/chocolatey/Test-DPB-v060Chocolatey.ps1 -OutputRoot (Join-Path $env:RUNNER_TEMP 'DPB-v060-Chocolatey')
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DPB-v060-Chocolatey-verified-package
+          path: ${{ runner.temp }}/DPB-v060-Chocolatey/ReleaseAssets/dpb.portable.0.6.0.nupkg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DPB-v060-Chocolatey-receipt
+          path: ${{ runner.temp }}/DPB-v060-Chocolatey/Chocolatey-Review.json
+          if-no-files-found: error
+  attest:
+    if: github.repository == 'NathanVarner27/DistributionPackageBuilder-CLI' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: lifecycle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: DPB-v060-Chocolatey-verified-package
+          path: reviewed
+      - uses: actions/attest@v4
+        with:
+          subject-path: reviewed/dpb.portable.0.6.0.nupkg

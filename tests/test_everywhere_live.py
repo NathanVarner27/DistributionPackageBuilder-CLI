@@ -161,6 +161,101 @@ class LiveTest(unittest.TestCase):
             return 200,json.dumps({'schemaVersion':2,'layers':[{'digest':'sha256:'+f['sha256'],'size':f['size'],'annotations':{'org.opencontainers.image.title':f['name']}}]}).encode()
         self.assertTrue(m.public_payload_match(row,get))
 
+    def workflow_fixture(self):
+        import base64
+        self.profile['channels']={'ghcr':{'id':'owner/project','version':'2.0.0'}}
+        self.profile['artifacts']=[];self.attach('ghcr',self.file)
+        state=self.start();raw=b'name: Reviewed workflow\non: workflow_dispatch\n'
+        digest=hashlib.sha256(raw).hexdigest();commit='c'*40
+        workflow='publish-ghcr.yml'
+        def api(_gh,path):
+            if path=='repos/'+SRC:return {'full_name':SRC,'visibility':'public','default_branch':'main','permissions':{'push':True}}
+            if path=='user':return {'login':'owner'}
+            if '/git/ref/heads/main' in path:return {'object':{'type':'commit','sha':commit}}
+            if '/commits/' in path:return {'sha':commit,'commit':{'verification':{'verified':True}}}
+            if '/contents/' in path:return {'type':'file','encoding':'base64','content':base64.b64encode(raw).decode()}
+            if '/actions/workflows/' in path:return {'path':'.github/workflows/'+workflow,'state':'active'}
+            raise AssertionError(path)
+        # verify() treats provider 404 as exact tag absent.
+        kw=dict(workflow=workflow,commit=commit,workflow_sha256=digest,
+                approve='DISPATCH ghcr.io/owner/project:2.0.0 '+digest,owner_absent=True,get=self.absent)
+        return state,kw,api
+
+    def test_owner_workflow_dispatch_is_actual_and_checkpointed(self):
+        state,kw,api=self.workflow_fixture()
+        def command(args,**_):
+            if args[1]=='api':
+                return SimpleNamespace(returncode=0,stdout=json.dumps([[{'metadata':{'container':{'tags':['1.0.0']}}}]]))
+            self.assertEqual(m.read(self.path)['progress']['ghcr']['state'],'ACTION_STARTED')
+            self.assertEqual(args,['gh','workflow','run','publish-ghcr.yml','--repo',SRC,'--ref','main',
+                                   '-f','approval=UPLOAD ghcr.io/owner/project:2.0.0','-f','owner_inventory=existing-package'])
+            return SimpleNamespace(returncode=0)
+        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_api',side_effect=api),patch.object(m,'_source_attestation'),patch.object(m,'_command',side_effect=command) as cmd:
+            m.dispatch_ghcr_workflow(state,self.path,self.profile,[],**kw)
+            self.assertEqual(cmd.call_count,2)
+            progress=m.read(self.path)['progress']['ghcr']
+            self.assertEqual(progress['state'],'COMMAND_ACCEPTED')
+            self.assertEqual(progress['workflow_sha256'],kw['workflow_sha256'])
+            cmd.reset_mock()
+            with self.assertRaises(CenterError):m.dispatch_ghcr_workflow(state,self.path,self.profile,[],**kw)
+            cmd.assert_not_called()
+
+    def test_workflow_run_tracking_is_not_publication(self):
+        state,kw,api=self.workflow_fixture()
+        inventory=SimpleNamespace(returncode=0,stdout=json.dumps([[{'metadata':{'container':{'tags':['1.0.0']}}}]]))
+        queued=SimpleNamespace(returncode=0,stdout='https://github.com/owner/project/actions/runs/1234\n')
+        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_api',side_effect=api),patch.object(m,'_source_attestation'),patch.object(m,'_command',side_effect=[inventory,queued]):
+            m.dispatch_ghcr_workflow(state,self.path,self.profile,[],**kw)
+        p=m.read(self.path)['progress']['ghcr'];self.assertEqual(p['workflow_run_id'],'1234')
+        run={'id':1234,'head_sha':kw['commit'],'head_branch':'main','event':'workflow_dispatch',
+             'repository':{'full_name':SRC},'path':'.github/workflows/publish-ghcr.yml','status':'completed','conclusion':'success'}
+        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_api',return_value=run):
+            self.assertEqual(m.verify_workflow_run(state,self.path,self.profile),('completed','success'))
+            self.assertEqual(state['progress']['ghcr']['state'],'COMMAND_ACCEPTED')
+            with self.assertRaises(CenterError):m.verify_workflow_run(state,self.path,self.profile,'1235')
+            run['head_sha']='d'*40
+            with self.assertRaises(CenterError):m.verify_workflow_run(state,self.path,self.profile)
+            run['head_sha']=kw['commit'];run['conclusion']='failure'
+            m.verify_workflow_run(state,self.path,self.profile)
+            self.assertEqual(state['progress']['ghcr']['state'],'CHECK_REQUIRED')
+
+    def test_workflow_digest_and_existing_registry_tag_fail_closed(self):
+        state,kw,api=self.workflow_fixture()
+        wrong=dict(kw,workflow_sha256='0'*64,approve='DISPATCH ghcr.io/owner/project:2.0.0 '+'0'*64)
+        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_api',side_effect=api),patch.object(m,'_source_attestation') as gate,patch.object(m,'_command') as command:
+            with self.assertRaisesRegex(CenterError,'differs'):m.dispatch_ghcr_workflow(state,self.path,self.profile,[],**wrong)
+            gate.assert_not_called();command.assert_not_called()
+            command.return_value=SimpleNamespace(returncode=0,stdout=json.dumps([[{'metadata':{'container':{'tags':['2.0.0']}}}]]))
+            with self.assertRaisesRegex(CenterError,'fresh version'):m.dispatch_ghcr_workflow(state,self.path,self.profile,[],**kw)
+            gate.assert_not_called();self.assertEqual(command.call_count,1)
+
+    def test_dispatch_ambiguous_result_blocks_repeat(self):
+        state,kw,api=self.workflow_fixture()
+        inventory=SimpleNamespace(returncode=0,stdout=json.dumps([[{'metadata':{'container':{'tags':['1.0.0']}}}]]))
+        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_api',side_effect=api),patch.object(m,'_source_attestation'),patch.object(m,'_command',side_effect=[inventory,CenterError('timeout')]) as cmd:
+            with self.assertRaises(CenterError):m.dispatch_ghcr_workflow(state,self.path,self.profile,[],**kw)
+            self.assertEqual(m.read(self.path)['progress']['ghcr']['state'],'CHECK_REQUIRED')
+            cmd.reset_mock()
+            with self.assertRaises(CenterError):m.dispatch_ghcr_workflow(state,self.path,self.profile,[],**kw)
+            cmd.assert_not_called()
+
+    def test_separate_chocolatey_recipe_provenance_requires_exact_approval(self):
+        self.profile['channels']={'choco':{'id':'example','version':'2.0.0'}}
+        self.profile['artifacts']=[];f=self.root/'example.2.0.0.nupkg'
+        with ZipFile(f,'w') as z:z.writestr('test.nuspec','<package><metadata><id>example</id><version>2.0.0</version></metadata></package>')
+        self.attach('choco',f);s=self.start();commit='c'*40;workflow='package-review.yml'
+        with patch.object(m,'_trusted_exe',side_effect=lambda x:x),patch.object(m,'_source_attestation') as gate,patch.object(m,'_command',return_value=SimpleNamespace(returncode=0)) as command:
+            with self.assertRaises(CenterError):m.execute(s,self.path,'choco',self.profile,[],approve='EXECUTE choco example 2.0.0',owner_absent=True,get=self.absent,build_commit=commit,signer_workflow=workflow)
+            gate.assert_not_called();command.assert_not_called()
+            def dispatch(args,**kwargs):
+                p=m.read(self.path)['progress']['choco']
+                self.assertEqual((p['state'],p['build_commit'],p['signer_workflow']),('ACTION_STARTED',commit,workflow))
+                return SimpleNamespace(returncode=0)
+            command.side_effect=dispatch
+            m.execute(s,self.path,'choco',self.profile,[],approve='EXECUTE choco example 2.0.0 FROM '+commit+' '+workflow,owner_absent=True,get=self.absent,build_commit=commit,signer_workflow=workflow)
+            self.assertEqual(gate.call_args.kwargs,{'build_commit':commit,'signer_workflow':workflow})
+            self.assertEqual(s['plan']['source_commit'],COMMIT)
+
     def test_choco_package_mismatch(self):
         p=self.root/'fake.nupkg'
         with ZipFile(p,'w') as z:z.writestr('test.nuspec','<package><metadata><id>example</id><version>2.0.0</version></metadata></package>')

@@ -305,11 +305,14 @@ def _find_release(gh,row):
     require(len(matches)<=1,'Duplicate matching draft or release; resolve manually.')
     return matches[0] if matches else None
 
-def _source_attestation(state, files, scan, gh):
+def _source_attestation(state, files, scan, gh, *, build_commit=None, signer_workflow=None):
     """Narrow new gate: signed exact source, GitHub attestations for every file,
     and actual Defender scan of unchanged staging bytes. Never a saved checkbox."""
     require(os.name=='nt','Direct provider writes require the verified Windows Defender route.')
-    b=state['plan']; src=b['source_repo']; commit=b['source_commit']
+    b=state['plan']; src=b['source_repo']; commit=build_commit or b['source_commit']
+    require(SOURCE.fullmatch(commit) and (signer_workflow is None or
+            re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.ya?ml',signer_workflow)),
+            'Exact build commit and reviewed signer workflow required.')
     info=_api(gh,'repos/'+src)
     require(info.get('full_name','').casefold()==src.casefold() and info.get('visibility')=='public',
             'The attesting repository must be the reviewed public source.')
@@ -317,8 +320,10 @@ def _source_attestation(state, files, scan, gh):
     require(verified.get('sha')==commit and verified.get('commit',{}).get('verification',{}).get('verified') is True,
             'Source commit signature is not verified.')
     for f in files:
-        r=_command([gh,'attestation','verify',f['path'],'--repo',src,
-                    '--source-digest',commit,'--source-ref','refs/heads/main'],capture=True)
+        args=[gh,'attestation','verify',f['path'],'--repo',src,
+                    '--source-digest',commit,'--source-ref','refs/heads/main']
+        if signer_workflow:args+=['--signer-workflow',src+'/.github/workflows/'+signer_workflow]
+        r=_command(args,capture=True)
         require(r.returncode==0,'Exact main-source build attestation missing or invalid. No upload.')
     powershell=Path(os.environ.get('SystemRoot','C:/Windows'))/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
     require(powershell.is_file(),'System Windows PowerShell unavailable.')
@@ -400,11 +405,17 @@ def can_attempt(state,key,profile,profiles):
         require(state['progress'][dep]['state']=='PUBLIC_HASH_MATCH',
                 'Hosted source release must be verified against all exact asset hashes first.')
 
-def execute(state,path,key,profile,profiles, *, approve, owner_absent=False, scan=None, get=fetch):
+def execute(state,path,key,profile,profiles, *, approve, owner_absent=False, scan=None, get=fetch,
+            build_commit=None, signer_workflow=None):
     """Actual direct provider operation, never execution from a rehearsal file."""
     validate(state,profile);row=row_for(state,key)
     require(key in DIRECT,'This provider uses an authenticated handoff; not an automatic submission.')
     expected='EXECUTE '+key+' '+row['id']+' '+row['version']
+    if build_commit is not None or signer_workflow is not None:
+        require(key in ('choco','nuget') and SOURCE.fullmatch(build_commit or '') and
+                re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.ya?ml',signer_workflow or ''),
+                'Separate package recipe provenance is only available for reviewed .nupkg routes.')
+        expected+=' FROM '+build_commit+' '+signer_workflow
     require(approve==expected,'Exact channel, listing and version approval required.')
     # Recheck parent and target in this attempt, not just a saved public flag.
     for dep in row['depends_on']:check(state,dep,get)
@@ -417,7 +428,9 @@ def execute(state,path,key,profile,profiles, *, approve, owner_absent=False, sca
     from .guided_checks import scan_defender
     with tempfile.TemporaryDirectory(prefix='DPB-LiveRelease-') as temp:
         files=_staging(Path(temp),row['files'])
-        _source_attestation(state,files,scan or scan_defender,gh)
+        if build_commit:
+            _source_attestation(state,files,scan or scan_defender,gh,build_commit=build_commit,signer_workflow=signer_workflow)
+        else:_source_attestation(state,files,scan or scan_defender,gh)
         # The previous read-only check cannot prove a private submission absent.
         # Persist uncertain state before any provider write.
         if key=='github':
@@ -469,7 +482,9 @@ def execute(state,path,key,profile,profiles, *, approve, owner_absent=False, sca
                   *[f['name']+':application/octet-stream' for f in files]]
             next_state='COMMAND_ACCEPTED'
         require(all(pinned_file(f['path'],f['sha256'])==f for f in files),'Staged files changed before provider call.')
-        state['progress'][key]['state']='ACTION_STARTED';state['progress'][key]['started_at']=now();write(path,state)
+        state['progress'][key]['state']='ACTION_STARTED';state['progress'][key]['started_at']=now()
+        if build_commit:state['progress'][key].update(build_commit=build_commit,signer_workflow=signer_workflow)
+        write(path,state)
         r=_command(args,cwd=temp,timeout=600)
         if r.returncode:
             state['progress'][key]['state']='CHECK_REQUIRED';write(path,state)
@@ -477,6 +492,128 @@ def execute(state,path,key,profile,profiles, *, approve, owner_absent=False, sca
         state['progress'][key]['state']=next_state
         state['progress'][key]['accepted_at']=now();write(path,state)
         check(state,key,get);write(path,state)
+
+def dispatch_ghcr_workflow(state,path,profile,profiles, *, workflow, commit, workflow_sha256,
+                           approve, owner_absent=False, scan=None, get=fetch):
+    """Queue an owner-reviewed GHCR Actions workflow using the existing gh login.
+
+    This route avoids requiring a local registry token or changing the existing
+    package's OCI layout. A successful dispatch is not a successful upload.
+    The reviewed workflow owns the final inventory and exact-byte checks.
+    """
+    validate(state,profile)
+    row=row_for(state,'ghcr');src=state['plan']['source_repo']
+    pair(row['id']);ref='ghcr.io/'+row['id'].lower()+':'+row['version']
+    require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,100}\.ya?ml',workflow or '') and
+            SOURCE.fullmatch(commit or '') and DIGEST.fullmatch(workflow_sha256 or ''),
+            'Provide the exact reviewed workflow filename, full main commit and SHA-256.')
+    require(re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}',row['version']) and
+            row['id'].split('/')[0].casefold()==src.split('/')[0].casefold(),
+            'The GHCR owner and exact version must match reviewed source.')
+    require(approve=='DISPATCH '+ref+' '+workflow_sha256,
+            'Exact GHCR reference and reviewed workflow digest approval required.')
+    require(owner_absent is True,'Confirm the existing provider owner inventory first.')
+    for dep in row['depends_on']:check(state,dep,get)
+    check(state,'ghcr',get);write(path,state);can_attempt(state,'ghcr',profile,profiles)
+    require(state['progress']['ghcr']['public']['status']=='Exact version not found',
+            'Cannot prove exact public version absent; no dispatch.')
+    gh=_trusted_exe('gh');owner,package=row['id'].split('/')
+    repo=_api(gh,'repos/'+src);actor=_api(gh,'user')
+    require(repo.get('full_name','').casefold()==src.casefold() and repo.get('visibility')=='public'
+            and repo.get('default_branch')=='main' and repo.get('permissions',{}).get('push') is True
+            and actor.get('login','').casefold()==owner.casefold(),
+            'Exact public source repository and owner session required.')
+    def current_workflow():
+        head=_api(gh,'repos/'+src+'/git/ref/heads/main').get('object',{})
+        require(head.get('type')=='commit' and head.get('sha')==commit,
+                'Reviewed workflow main commit changed; review again.')
+        verified=_api(gh,'repos/'+src+'/commits/'+commit)
+        require(verified.get('sha')==commit and verified.get('commit',{}).get('verification',{}).get('verified') is True,
+                'Reviewed workflow source signature not verified.')
+        blob=_api(gh,'repos/'+src+'/contents/.github/workflows/'+workflow+'?ref='+commit)
+        require(blob.get('type')=='file' and blob.get('encoding')=='base64' and
+                isinstance(blob.get('content'),str) and len(blob['content'])<=256_000,
+                'Exact reviewed workflow file not available.')
+        try:raw=base64.b64decode(''.join(blob['content'].split()),validate=True)
+        except ValueError:raise CenterError('Invalid workflow bytes.') from None
+        require(hashlib.sha256(raw).hexdigest()==workflow_sha256,
+                'Remote workflow differs from the manually reviewed bytes.')
+        meta=_api(gh,'repos/'+src+'/actions/workflows/'+workflow)
+        require(meta.get('path')=='.github/workflows/'+workflow and meta.get('state')=='active',
+                'Reviewed workflow is not available for dispatch.')
+    current_workflow()
+    # The account's existing package inventory, including non-public versions,
+    # must be accessible. An API error is not evidence of an absent tag.
+    inventory=_command([gh,'api','--hostname','github.com','--paginate','--slurp',
+                        'user/packages/container/'+enc(package)+'/versions?per_page=100'],capture=True)
+    require(inventory.returncode==0,'Authenticated package inventory unavailable.')
+    pages=json.loads(inventory.stdout)
+    require(isinstance(pages,list) and 0<len(pages)<=100 and all(isinstance(p,list) for p in pages),
+            'Unexpected package owner inventory.')
+    tags=[]
+    for page in pages:
+        for item in page:
+            values=item.get('metadata',{}).get('container',{}).get('tags')
+            require(isinstance(values,list) and all(isinstance(t,str) for t in values),
+                    'Unexpected registry tag inventory.')
+            tags.extend(values)
+    require(tags and row['version'] not in tags,'Existing package/tag inventory did not prove a fresh version.')
+    from .guided_checks import scan_defender
+    with tempfile.TemporaryDirectory(prefix='DPB-LiveWorkflow-') as temp:
+        files=_staging(Path(temp),row['files'])
+        _source_attestation(state,files,scan or scan_defender,gh)
+        current_workflow()
+        # Persist an uncertain attempt before invoking the real dispatch command.
+        progress=state['progress']['ghcr']
+        progress.update(state='ACTION_STARTED',started_at=now(),workflow=workflow,
+                        workflow_commit=commit,workflow_sha256=workflow_sha256)
+        write(path,state)
+        cmd=[gh,'workflow','run',workflow,'--repo',src,'--ref','main',
+             '-f','approval=UPLOAD '+ref,'-f','owner_inventory=existing-package']
+        try:r=_command(cmd,cwd=temp,timeout=120,capture=True)
+        except CenterError:
+            progress['state']='CHECK_REQUIRED';write(path,state);raise
+        if r.returncode:
+            progress['state']='CHECK_REQUIRED';write(path,state)
+            raise CenterError('Workflow dispatch not confirmed. Inspect Actions and package inventory before any retry.')
+        progress.update(state='COMMAND_ACCEPTED',accepted_at=now())
+        # Retain only one exact run URL for this repository, not raw output.
+        runs=set(re.findall(r'https://github\.com/'+re.escape(src)+r'/actions/runs/([1-9][0-9]{0,19})(?![0-9/])',
+                           getattr(r,'stdout','') or '',re.I))
+        if len(runs)==1:progress['workflow_run_id']=next(iter(runs))
+        write(path,state)
+        try:current_workflow()
+        except CenterError:
+            progress['state']='CHECK_REQUIRED';write(path,state)
+            raise CenterError('Workflow source changed during dispatch; check the actual run before continuing.') from None
+        # Queued Actions is only a command acceptance. Public readback alone
+        # can promote this checkpoint to verified, not the dispatch exit code.
+        check(state,'ghcr',get);write(path,state)
+
+def verify_workflow_run(state,path,profile,run_id=None):
+    """Authenticated read-only confirmation of a queued GHCR Actions run."""
+    validate(state,profile)
+    progress=state['progress']['ghcr'];src=state['plan']['source_repo']
+    require(progress.get('workflow') and progress.get('workflow_commit'),
+            'No reviewed GHCR workflow attempt to inspect.')
+    prior=progress.get('workflow_run_id');run_id=run_id or prior
+    require(re.fullmatch('[1-9][0-9]{0,19}',run_id or '') and (prior is None or prior==run_id),
+            'Supply the exact run ID from the owner dispatch; do not replace a saved run.')
+    gh=_trusted_exe('gh');r=_api(gh,'repos/'+src+'/actions/runs/'+run_id)
+    require(str(r.get('id'))==run_id and r.get('head_sha')==progress['workflow_commit'] and
+            r.get('head_branch')=='main' and r.get('event')=='workflow_dispatch' and
+            r.get('repository',{}).get('full_name','').casefold()==src.casefold() and
+            str(r.get('path','')).split('@',1)[0]=='.github/workflows/'+progress['workflow'],
+            'Run does not match the exact reviewed workflow/ref/source.')
+    status=r.get('status');conclusion=r.get('conclusion')
+    require(status in ('queued','in_progress','completed','requested','waiting','pending'),
+            'Unexpected Actions status; inspect provider separately.')
+    progress.update(workflow_run_id=run_id,workflow_status=status,workflow_conclusion=conclusion,
+                    workflow_checked_at=now())
+    if status=='completed' and conclusion!='success' and progress['state']!='PUBLIC_HASH_MATCH':
+        progress['state']='CHECK_REQUIRED'
+    write(path,state)
+    return status,conclusion
 
 def adopt_draft(state,path,profile,approval):
     """Read-only authenticated recovery: bind an already staged matching draft."""
@@ -597,6 +734,9 @@ def menu(profile, profiles, mode, rows):
             print('Provider instructions: '+CHANNEL_HELP[key])
             opts=[('verify','Check actual provider now'),('receipt','Record externally submitted provider receipt (not approval)')]
             if key in DIRECT:opts.append(('execute','Run actual approved native submission or publish a matching GitHub draft'))
+            if key=='ghcr':
+                opts.append(('workflow','Dispatch an exact reviewed GHCR Actions workflow'))
+                if state['progress'][key].get('workflow'):opts.append(('workflow_status','Verify the queued Actions run (read-only)'))
             if key=='github':opts.append(('adopt','Verify and adopt an existing exact GitHub draft (read-only)'))
             op=choose(opts)
             try:
@@ -609,11 +749,39 @@ def menu(profile, profiles, mode, rows):
                 elif op=='adopt':
                     print('This rechecks the authenticated tag and matching draft assets; it does not publish.')
                     adopt_draft(state,path,profile,ask('Type ADOPT MATCHING DRAFT '+row['version']+' (Enter cancels): '))
+                elif op=='workflow_status':
+                    run=state['progress'][key].get('workflow_run_id') or ask('Exact Actions run ID (Enter cancels): ')
+                    if run:
+                        status,conclusion=verify_workflow_run(state,path,profile,run)
+                        print('Actions: '+status+' | '+str(conclusion or 'pending'))
+                        print(check(state,key));write(path,state)
+                elif op=='workflow':
+                    print('Read and review the complete workflow on main first. It must accept approval=UPLOAD <exact GHCR ref> and owner_inventory=existing-package, verify exact payload, and refuse replacement. DPB dispatches one real run; the provider workflow remains responsible for its writes.')
+                    workflow=ask('Reviewed workflow filename (Enter cancels): ')
+                    if not workflow:continue
+                    commit=ask('Verified main workflow commit SHA: ')
+                    digest=ask('Reviewed workflow file SHA-256: ')
+                    ref='ghcr.io/'+row['id'].lower()+':'+row['version']
+                    owner=ask('Type OWNER INVENTORY VERIFIED after review (Enter cancels): ')
+                    if owner!='OWNER INVENTORY VERIFIED':continue
+                    dispatch_ghcr_workflow(state,path,profile,profiles,workflow=workflow,commit=commit,workflow_sha256=digest,
+                         owner_absent=True,approve=ask('Type DISPATCH '+ref+' '+digest+' (Enter cancels): '))
+                    run=state['progress'][key].get('workflow_run_id')
+                    if run:print('Actions run: https://github.com/'+state['plan']['source_repo']+'/actions/runs/'+run)
+                    print('Dispatch acknowledged; verify Actions run and actual public files before calling this published.')
                 elif op=='execute':
                     print('Check private owner inventory separately. Existing versions are never knowingly replaced. '
                           'This may submit/publish on your behalf. Required: signed exact source, individual GitHub attestations, '
                           'local Defender scan and existing provider authentication.')
                     owner=ask('Type OWNER INVENTORY VERIFIED after checking provider account for this exact version (Enter cancels): ')
                     if owner!='OWNER INVENTORY VERIFIED':continue
-                    execute(state,path,key,profile,profiles,owner_absent=True,approve=ask('Type EXECUTE '+key+' '+row['id']+' '+row['version']+' (Enter cancels): '))
+                    expected='EXECUTE '+key+' '+row['id']+' '+row['version']
+                    build_commit=None;signer_workflow=None
+                    if key in ('choco','nuget'):
+                        raw=ask('Separate signed package recipe main commit SHA (Enter uses release source): ')
+                        if raw:
+                            build_commit=raw;signer_workflow=ask('Exact signer workflow filename: ')
+                            expected+=' FROM '+build_commit+' '+signer_workflow
+                    execute(state,path,key,profile,profiles,owner_absent=True,approve=ask('Type '+expected+' (Enter cancels): '),
+                            build_commit=build_commit,signer_workflow=signer_workflow)
             except (CenterError,OSError,ValueError,KeyError) as e:print('Live action stopped: '+str(e))
