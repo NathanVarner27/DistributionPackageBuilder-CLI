@@ -346,8 +346,29 @@ def _tag_auth(state,row,gh):
     ref=_api(gh,'repos/'+row['id']+'/git/ref/tags/'+enc(row['version']))
     tag=ref.get('object') or {}
     require(tag.get('type')=='tag' and SOURCE.fullmatch(tag.get('sha','')),'An existing signed annotated tag is required.')
-    require(_signed_tag(_api(gh,'repos/'+row['id']+'/git/tags/'+tag['sha']),
-                        row['version'],state['plan']['source_commit']),'Tag signature or exact source mismatch.')
+    data=_api(gh,'repos/'+row['id']+'/git/tags/'+tag['sha'])
+    require(_signed_tag(data,row['version'],state['plan']['source_commit']),
+            'Tag signature or exact source mismatch.')
+    return data
+
+def _verified_tag_notes(data, row, commit):
+    # GitHub CLI disallows --notes-from-tag with --repo and requires a local
+    # checkout for tag notes. The authenticated API already returned the
+    # verified unsigned tag payload; use its annotation, not the raw signature.
+    require(isinstance(data,dict) and _signed_tag(data,row['version'],commit),
+            'Verified tag annotation unavailable.')
+    payload=data['verification'].get('payload')
+    require(isinstance(payload,str) and len(payload)<=32768,
+            'Verified tag payload missing or too large.')
+    header,separator,notes=payload.partition('\n\n')
+    lines=header.split('\n')
+    require(separator and len(lines)==4 and
+            lines[:3]==['object '+commit,'type commit','tag '+row['version']] and
+            lines[3].startswith('tagger ') and notes.strip() and
+            len(notes.encode('utf-8'))<=16384 and
+            all(c in '\n\t' or (ord(c)>=32 and not 127<=ord(c)<=159) for c in notes),
+            'Verified tag annotation cannot be safely used as release notes.')
+    return notes
 
 def _nuspec(path,row):
     with ZipFile(path) as z:
@@ -434,11 +455,16 @@ def execute(state,path,key,profile,profiles, *, approve, owner_absent=False, sca
         # The previous read-only check cannot prove a private submission absent.
         # Persist uncertain state before any provider write.
         if key=='github':
-            _tag_auth(state,row,gh)
+            tag_data=_tag_auth(state,row,gh)
             draft=_find_release(gh,row)
             if draft is None:
+                notes=_verified_tag_notes(tag_data,row,state['plan']['source_commit'])
+                # Separate from the pinned asset names, not included in uploads.
+                notes_dir=Path(tempfile.mkdtemp(prefix='reviewed-tag-notes-',dir=temp))
+                notes_path=notes_dir/'annotation.md'
+                notes_path.write_bytes(notes.encode('utf-8'))
                 args=[gh,'release','create',row['version'],*[f['path'] for f in files],
-                      '--repo',row['id'],'--draft','--verify-tag','--notes-from-tag']
+                      '--repo',row['id'],'--draft','--verify-tag','--notes-file',str(notes_path)]
                 next_state='DRAFT_CREATED'
             else:
                 require(draft.get('draft') is True and draft.get('tag_name')==row['version']
