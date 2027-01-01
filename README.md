@@ -71,7 +71,7 @@ provider credentialed acceptance on a legitimate new release. The v0.7.0 candida
 
 ### Install from Microsoft Store (Windows x64)
 
-Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The last confirmed public Store version is **0.5.0.0**; v0.6.0.0 is in submission and is not yet confirmed available. The new package requires existing Python 3.12–3.14 and Windows .NET Framework. To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`; after the new version is available, `dpbstore.exe --runtime-check` verifies its source files. Check the Store for the currently available version.
+Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The official Store catalog confirms **v0.6.0.0, x64** is publicly available under the existing package identity. The new package requires existing Python 3.12–3.14 and Windows .NET Framework. To check the Store-installed copy in PowerShell, run `dpbstore.exe --help` and `dpbstore.exe --runtime-check` to verify its source files. Check the Store for the currently available version.
 
 ### Install or update with Scoop (Windows x64)
 
