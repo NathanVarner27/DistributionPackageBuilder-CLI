@@ -1,0 +1,32 @@
+name: DPB signing pipe read-only diagnostic
+on:
+  push:
+    branches: ['review/dpb-signing-pipe-diagnostic']
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c
+        with:
+          python-version: '3.12'
+      - name: Identify Git for Windows bundled signer only
+        shell: bash
+        run: |
+          python - <<'PY'
+          import shutil, pathlib, subprocess, os
+          from dbp import ssh_signed_tag as s
+          print('git:',shutil.which('git.exe'))
+          print('ssh-keygen:',shutil.which('ssh-keygen.exe'))
+          print('git exec-path:',subprocess.check_output(['git','--exec-path'],text=True).strip())
+          root=pathlib.Path(os.environ['ProgramFiles'])/'Git'
+          for p in (root/'cmd/git.exe',root/'bin/git.exe',root/'usr/bin/ssh-keygen.exe',root/'mingw64/bin/git.exe'):
+              print(p, 'exists', p.exists(), 'link', p.is_symlink(), 'resolve',p.resolve())
+          try: print('DPB selected:',s._tool())
+          except Exception as e: print('DPB blocked:',type(e).__name__,str(e))
+          PY
