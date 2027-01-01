@@ -1,12 +1,12 @@
 {
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "Command-line tools for preparing, verifying, and reviewing software releases.",
     "homepage": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0/DPB-0.5.0-Windows-Python.zip",
-            "hash": "bbe161575bc397f72258128c7f24db0bc2cb644d6117008531e07947fe515dd2"
+            "url": "https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.6.0/DPB-0.6.0-Windows-Python.zip",
+            "hash": "b9eb0c9bc07063d4a2fecbd4e78ce6de13e8f8285c8972983f7514e4a7fbb7ba"
         }
     },
     "bin": [

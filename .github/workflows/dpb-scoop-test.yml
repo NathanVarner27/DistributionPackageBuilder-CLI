@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [fresh, upgrade]
+        mode: [fresh, upgrade, upgrade-v050]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Provide Python for the v0.5.0 launcher
+      - name: Provide Python for the app-only launcher
         uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
         with:
           python-version: '3.12'
@@ -162,6 +162,18 @@ jobs:
             Assert-DpbVersion $oldDpbVersion
             Copy-Item -LiteralPath 'bucket/dpb.json' -Destination $manifest -Force
             Invoke-ScoopChecked update dpb --no-cache
+          } elseif ($env:DPB_TEST_MODE -eq 'upgrade-v050') {
+            # The exact public v0.5.0 bucket is retained at the signed v0.6.0
+            # source commit, before its channel metadata was updated.
+            Invoke-GitChecked show '98af478fc4d3463c779bd81b11015a2612093a64:bucket/dpb.json' | Set-Content -LiteralPath $manifest -Encoding utf8
+            $baseline = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+            if ($baseline.version -ne '0.5.0' -or $baseline.architecture.'64bit'.hash -ne 'bbe161575bc397f72258128c7f24db0bc2cb644d6117008531e07947fe515dd2') {
+              throw 'Wrong v0.5.0 upgrade baseline.'
+            }
+            Invoke-ScoopChecked install dpb/dpb --no-update-scoop
+            Assert-DpbVersion '0.5.0'
+            Copy-Item -LiteralPath 'bucket/dpb.json' -Destination $manifest -Force
+            Invoke-ScoopChecked update dpb --no-cache
           } elseif ($env:DPB_TEST_MODE -eq 'fresh') {
             Copy-Item -LiteralPath 'bucket/dpb.json' -Destination $manifest -Force
             Invoke-ScoopChecked install dpb/dpb --no-update-scoop --no-cache
@@ -171,7 +183,7 @@ jobs:
           Assert-DpbVersion $candidate.version
           if (Test-Path -LiteralPath $legacyShim) { throw 'The legacy PowerShell shim survived the upgrade.' }
           $runtimeCheck = @(& $shim --runtime-check)
-          if ($LASTEXITCODE -ne 0 -or ($runtimeCheck -join "`n") -notmatch '267 signed-source files match the package manifest') {
+          if ($LASTEXITCODE -ne 0 -or ($runtimeCheck -join "`n") -notmatch '278 signed-source files match the package manifest') {
             throw 'The updated shim did not verify the exact Windows ZIP using existing Python.'
           }
           Write-Host ($runtimeCheck -join "`n")
