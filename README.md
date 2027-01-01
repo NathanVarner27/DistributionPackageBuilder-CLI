@@ -28,12 +28,15 @@ For desktop package managers that require an EXE entry point, a separate [WinGet
 - **Channel-specific source copies:** Set version and channel labels for a separate source folder or ZIP without modifying your checkout.
 - **Market Readiness and Privacy & Security:** Review exact local artifacts, licenses and privacy findings. A local review is not a provider certification or a release approval.
 
-### Next development changes (not yet a public release)
+<!-- DPB RELEASE NOTES v0.6.0 BEGIN -->
+### What's new in v0.6.0
 
 - **WinGet preflight:** review the current official manifest schema, privacy-policy applicability and exact installer file before preparing a manifest. An unavailable or incompatible validator is a blocker, not approval.
 - **Release documentation layout:** choose one ongoing README with explicitly marked version sections (default) or separate version notes for each application. Distribution Center prepares a reviewed copy; existing notes are not removed or overwritten.
 - **Optional local SSH-signed tags:** in Settings → Privacy & Security → Local SSH signing, choose masked input (default) or visible typing, and optionally save a verified key's passphrase in Windows Credential Manager. Saving requires explicit approval, and a stored passphrase remains accessible to programs running as your Windows account. DPB does not intercept external Git/GPG prompts, push a tag, or publish a release.
 - **Other distribution metadata:** Store readiness checks require a reviewed privacy-policy URL, and the Chocolatey recipe identifies its package source. These checks do not constitute provider approval.
+
+<!-- DPB RELEASE NOTES v0.6.0 END -->
 
 ### Install from Microsoft Store (Windows x64)
 

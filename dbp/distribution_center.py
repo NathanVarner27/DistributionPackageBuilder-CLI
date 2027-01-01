@@ -1104,7 +1104,7 @@ def dpb_self_release_menu(profile):
     if profile['meta']['name'].casefold()!='distribution package builder':
         print('Select or add a Distribution Package Builder release with option 11 first.')
         return None
-    from .self_release import (GHCR_WORKFLOWS, build_local_release, github_draft_release,
+    from .self_release import (GHCR_WORKFLOWS, build_app_only_release, build_local_release, github_draft_release,
                                github_packages_release, prepare_local_release,
                                resume_local_release, review_local_release)
     version=profile['meta']['version']
@@ -1123,11 +1123,16 @@ def dpb_self_release_menu(profile):
         choices.append(('checks','Run remaining checks from a completed guided review (Windows source checkout)'))
         if version=='0.5.0':
             choices.append(('choco_recipe','Prepare the reviewed Chocolatey recipe (local only)'))
+        if version != '0.5.0':
+            choices.append(('app_only','Build reviewed Python-required app-only ZIPs (source checkout)'))
         choice=choose(choices)
         if choice is None:return None
         if choice=='choco_recipe':
             from .dpb_chocolatey import menu as chocolatey_menu
             chocolatey_menu(version)
+            continue
+        if choice=='app_only':
+            build_app_only_release(version)
             continue
         if choice=='plan':return dpb_release_path(profile)
         if choice=='checks':

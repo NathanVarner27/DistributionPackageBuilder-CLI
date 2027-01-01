@@ -18,6 +18,22 @@ class SigningPreferencesTest(unittest.TestCase):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(vault, 'settings_path', return_value=self.base / 'settings.json'))
 
+    def test_windows_git_bundled_openssh_path_is_explicit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            exe = root / 'cmd' / 'git.exe'
+            signer = root / 'usr' / 'bin' / 'ssh-keygen.exe'
+            exe.parent.mkdir(parents=True)
+            signer.parent.mkdir(parents=True)
+            exe.write_bytes(b'git fixture')
+            signer.write_bytes(b'openssh fixture')
+            with patch.object(signing.shutil, 'which', return_value=str(exe)):
+                self.assertEqual(signing._windows_tool(), signer.resolve())
+            signer.unlink()
+            with patch.object(signing.shutil, 'which', return_value=str(exe)):
+                with self.assertRaises(vault.SigningError):
+                    signing._windows_tool()
+
     def test_secure_defaults_and_malformed_settings(self):
         self.assertEqual(vault.preferences(), {'save_passphrases': False, 'show_passphrase': False})
         vault._path().write_text('{"schema":"dpb-signing-settings-v1","save_passphrases":true}', encoding='utf-8')

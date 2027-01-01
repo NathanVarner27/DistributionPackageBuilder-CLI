@@ -213,3 +213,62 @@ jobs:
           Write-Host 'PROJECTSHELL_V1_1_0_RELEASE_PACKAGE_VERIFIED' -ForegroundColor Green
           python scripts/verify_projectshell_standalone_windows.py --setup (Join-Path $assets 'ProjectShell-v1.1.0-Windows-x64-Setup.exe') --zip (Join-Path $assets 'ProjectShell-v1.1.0-Windows-x64.zip')
           if ($LASTEXITCODE -ne 0) { throw 'ProjectShell standalone embedded-package verification failed.' }
+
+  dpb-app-only-package:
+    name: DPB app-only release build and Windows launch (NO PUBLICATION)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: '3.12'
+      - name: Build exact app-only ZIP and exercise Windows launchers
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable Windows runner required.' }
+          $root = Join-Path $env:RUNNER_TEMP 'DPB-AppOnly-Acceptance'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $baseline = Join-Path $root 'DPB-0.5.0-Windows-Python-WinGet.zip'
+          $launcherSource = Join-Path $root 'DPB-0.5.0-WinGet-Launcher-Source.zip'
+          $base = 'https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/download/v0.5.0'
+          Invoke-WebRequest -UseBasicParsing "$base/DPB-0.5.0-Windows-Python-WinGet.zip" -OutFile $baseline
+          Invoke-WebRequest -UseBasicParsing "$base/DPB-0.5.0-WinGet-Launcher-Source.zip" -OutFile $launcherSource
+          $commit = (git rev-parse HEAD).Trim()
+          $version = (python -B -c "import dbp; print(dbp.__version__)").Trim()
+          python -B scripts/release_prep/Prepare-DPB-AppOnlyRelease.py --repo (Get-Location).Path --commit $commit --version $version --baseline $baseline --launcher-source $launcherSource --output $root
+          if ($LASTEXITCODE -ne 0) { throw 'Exact app-only build failed.' }
+          $build = Join-Path $root ("DPB-$version-AppOnly-" + $commit.Substring(0,12))
+          $assets = Join-Path $build 'ReleaseAssets'
+          $zip = Join-Path $assets "DPB-$version-Windows-Python.zip"
+          $wg = Join-Path $assets "DPB-$version-Windows-Python-WinGet.zip"
+          $extract = Join-Path $root 'normal'
+          $portable = Join-Path $root 'portable'
+          Expand-Archive -LiteralPath $zip -DestinationPath $extract
+          Expand-Archive -LiteralPath $wg -DestinationPath $portable
+          $check = & (Join-Path $extract 'Start-DPB.cmd') --runtime-check
+          if ($LASTEXITCODE -ne 0 -or (($check -join "`n") -notmatch 'PASS: .* source files match')) { throw 'Command launcher runtime check failed.' }
+          $check = & (Join-Path $portable 'dpb.exe') --runtime-check
+          if ($LASTEXITCODE -ne 0 -or (($check -join "`n") -notmatch 'PASS: .* source files match')) { throw 'Portable launcher runtime check failed.' }
+          $help = & (Join-Path $portable 'dpb.exe') --help
+          if ($LASTEXITCODE -ne 0 -or ($help -join "`n") -notmatch ('CLI v' + [regex]::Escape($version))) { throw 'Packaged CLI version mismatch.' }
+          $licenses = & (Join-Path $portable 'dpb.exe') --licenses
+          if ($LASTEXITCODE -ne 0 -or ($licenses -join "`n") -notmatch 'Apache License') { throw 'Packaged license output missing.' }
+          "DPB_APP_ONLY_ASSETS=$assets" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "DPB_APP_ONLY_RECEIPT=$(Join-Path $build 'build-review.json')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "PASS: $version exact source, both Windows launchers, version, and license display."
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DPB-app-only-reviewed-assets
+          path: ${{ env.DPB_APP_ONLY_ASSETS }}
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: DPB-app-only-build-review
+          path: ${{ env.DPB_APP_ONLY_RECEIPT }}
+          if-no-files-found: error

@@ -95,13 +95,32 @@ def _value(result, label):
         raise SigningError(label + ' is not valid UTF-8.') from None
 
 
+def _windows_tool():
+    # The inbox Windows OpenSSH implementation can wait on the Windows console
+    # rather than redirected stdin. Git for Windows ships its own OpenSSH, which
+    # supports the reviewed pipe route. Only use the sibling installed tool.
+    git = shutil.which('git.exe')
+    if not git:
+        raise SigningError('Git for Windows is required for the protected signing pipe.')
+    exe = Path(git).absolute()
+    if any(linked(q) for q in (exe, *exe.parents) if q.exists() or q.is_symlink()):
+        raise SigningError('Linked Git installation is not supported for signing.')
+    exe = exe.resolve()
+    if exe.name.casefold() != 'git.exe' or exe.parent.name.casefold() not in ('cmd', 'bin'):
+        raise SigningError('Choose an existing trusted Git for Windows installation.')
+    root = exe.parent.parent
+    if exe.parent.name.casefold() == 'bin' and root.name.casefold() in ('mingw64', 'mingw32'):
+        root = root.parent
+    candidate = root / 'usr' / 'bin' / 'ssh-keygen.exe'
+    if (not candidate.is_file() or candidate.stat().st_size > 20*1024*1024 or
+            any(linked(q) for q in (candidate, *candidate.parents) if q.exists() or q.is_symlink())):
+        raise SigningError('Git for Windows bundled OpenSSH ssh-keygen.exe is unavailable. No fallback to an unreviewed secret transport.')
+    return candidate.resolve()
+
+
 def _tool():
     if sys.platform == 'win32':
-        # Use the inbox Windows OpenSSH tool only; do not execute from a checkout.
-        candidate = Path(os.environ.get('SystemRoot', 'C:\\Windows')) / 'System32' / 'OpenSSH' / 'ssh-keygen.exe'
-        if not candidate.is_file():
-            raise SigningError('Windows OpenSSH ssh-keygen.exe is unavailable. Review installation manually.')
-        return candidate.resolve()
+        return _windows_tool()
     candidate = shutil.which('ssh-keygen')
     if not candidate:
         raise SigningError('OpenSSH ssh-keygen is unavailable.')
@@ -180,7 +199,10 @@ def prepare(repo, source, tag, message):
     tagger = _value(_git(root, 'var', 'GIT_COMMITTER_IDENT'), 'Git tagger identity')
     if not re.fullmatch(r'[^<>\x00-\x1f]+ <[^<>\x00-\x1f]+> [0-9]+ [+-][0-9]{4}', tagger):
         raise SigningError('Git tagger identity is invalid.')
-    return Plan(root, commit, tag, message, key, public, key_id, tagger, _tool())
+    signer = _tool()
+    if signer.is_relative_to(root):
+        raise SigningError("Signing executable must be installed outside the repository.")
+    return Plan(root, commit, tag, message, key, public, key_id, tagger, signer)
 
 
 def _derive(plan, secret):
