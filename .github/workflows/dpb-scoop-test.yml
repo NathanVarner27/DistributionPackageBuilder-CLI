@@ -183,11 +183,11 @@ jobs:
           Assert-DpbVersion $candidate.version
           if (Test-Path -LiteralPath $legacyShim) { throw 'The legacy PowerShell shim survived the upgrade.' }
           $runtimeCheck = @(& $shim --runtime-check)
-          if ($LASTEXITCODE -ne 0 -or ($runtimeCheck -join "`n") -notmatch '278 signed-source files match the package manifest') {
+          $runtimeExit = $LASTEXITCODE
+          Write-Host ($runtimeCheck -join "`n")
+          if ($runtimeExit -ne 0 -or ($runtimeCheck -join "`n") -notmatch 'PASS: 278 source files match the package manifest; using external Python 3\.12\.') {
             throw 'The updated shim did not verify the exact Windows ZIP using existing Python.'
           }
-          Write-Host ($runtimeCheck -join "`n")
-
           Invoke-ScoopChecked uninstall dpb
           if ((Test-Path -LiteralPath $shim) -or (Test-Path -LiteralPath $legacyShim) -or (Test-Path -LiteralPath $installed)) {
             throw 'Scoop did not remove the DPB shim or current installation.'
