@@ -1,0 +1,91 @@
+name: Exact DPB WinGet 1.28.0 schema validation
+on:
+  push:
+    branches: ['review/dpb-v0.5.0-winget-schema-1.28.0']
+permissions:
+  contents: read
+jobs:
+  winget-validate:
+    if: github.repository == 'NathanVarner27/DistributionPackageBuilder-CLI' && github.ref == 'refs/heads/review/dpb-v0.5.0-winget-schema-1.28.0'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install pinned official Microsoft WinGet client on disposable runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable GitHub-hosted runner required.' }
+          $root=Join-Path $env:RUNNER_TEMP 'Winget-1.30.320-Validator'
+          if (Test-Path $root) { throw 'Existing review directory.' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $base='https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
+          $bundle=Join-Path $root 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
+          $deps=Join-Path $root 'DesktopAppInstaller_Dependencies.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri "$base/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -OutFile $bundle
+          Invoke-WebRequest -UseBasicParsing -Uri "$base/DesktopAppInstaller_Dependencies.zip" -OutFile $deps
+          if ((Get-FileHash $bundle).Hash -ine 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c' -or (Get-FileHash $deps).Hash -ine '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0') { throw 'Official validator digest mismatch.' }
+          Expand-Archive -LiteralPath $deps -DestinationPath (Join-Path $root 'dependencies')
+          $depsX64=@(Get-ChildItem -LiteralPath (Join-Path $root 'dependencies\x64') -Filter '*.appx' -File)
+          if ($depsX64.Count -ne 3) { throw 'Unexpected official x64 dependency count.' }
+          Add-AppxPackage -Path $bundle -DependencyPath @($depsX64.FullName) -ErrorAction Stop
+          $pkg=Get-AppxPackage -Name Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1
+          if (!$pkg -or $pkg.Publisher -notmatch 'Microsoft Corporation') { throw 'Expected registered Microsoft Desktop App Installer.' }
+          $winget=Join-Path $pkg.InstallLocation 'winget.exe'
+          if (!(Test-Path -LiteralPath $winget -PathType Leaf)) { throw 'Registered validator executable missing.' }
+          $version=& $winget --version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?1\.(2[89]|[3-9][0-9])\.') { throw "Validator still obsolete: $version" }
+          "REVIEW_WINGET=$winget" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "PASS: official current WinGet $version"
+      - name: Verify exact three reviewed WinGet manifests, schema and installer digest
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP 'DPB-WinGet-0.5.0-Validation'
+          if(Test-Path -LiteralPath $root){throw 'Existing review directory.'}
+          $manifest=Join-Path $root 'manifest'
+          New-Item -ItemType Directory -Path $manifest | Out-Null
+          $files=[ordered]@{
+            'NathanVarner.DistributionPackageBuilder.installer.yaml'='afb0f1d35128cd4ee9c41de229034ea23be7e4d565280617004ba6fc153894ac'
+            'NathanVarner.DistributionPackageBuilder.locale.en-US.yaml'='164bc26bebe25181f5c7b970d4ef211c55930666518cb459aa08d857d82ddc3b'
+            'NathanVarner.DistributionPackageBuilder.yaml'='febd4d462588bca49f00f70b3ace5274a8596a265276693a2acf972312a79d55'
+          }
+          foreach($name in $files.Keys){
+            $output=& gh api "repos/NathanVarner27/DistributionPackageBuilder-CLI/contents/tests/winget-v0.5.0-review/${name}?ref=$env:REVIEW_SHA"
+            if($LASTEXITCODE -ne 0){throw "Manifest readback failed: $name"}
+            $blob=($output -join "`n") | ConvertFrom-Json
+            if($blob.type -ne 'file' -or $blob.encoding -ne 'base64'){throw 'Expected exact manifest file.'}
+            $path=Join-Path $manifest $name
+            [IO.File]::WriteAllBytes($path,[Convert]::FromBase64String($blob.content))
+            if((Get-FileHash -LiteralPath $path).Hash -ine $files[$name]){throw "Manifest hash mismatch: $name"}
+          }
+          $repo='NathanVarner27/DistributionPackageBuilder-CLI'
+          $assetName='DPB-0.5.0-Windows-Python-WinGet.zip'
+          $expected='76c31bd8f8ea860ae25e19fed9b4014791e83b557921290435f798b40623c768'
+          $installer=Join-Path $root $assetName
+          $output=& gh api "repos/$repo/releases/tags/v0.5.0"
+          if($LASTEXITCODE -ne 0){throw 'Release readback failed.'}
+          $release=($output -join "`n") | ConvertFrom-Json
+          $asset=@($release.assets | Where-Object name -ceq $assetName)
+          if($release.draft -or $release.prerelease -or $asset.Count -ne 1 -or $asset[0].digest -ine "sha256:$expected"){throw 'Exact public release asset not verified.'}
+          Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases/download/v0.5.0/$assetName" -OutFile $installer
+          if((Get-FileHash -LiteralPath $installer).Hash -ine $expected){throw 'Installer content digest mismatch.'}
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip=[IO.Compression.ZipFile]::OpenRead($installer)
+          try { if(@($zip.Entries | Where-Object FullName -CEQ 'dpb.exe').Count -ne 1){throw 'Expected exact portable ZIP entry dpb.exe.'} } finally { $zip.Dispose() }
+          $winget=$env:REVIEW_WINGET
+          if (!(Test-Path -LiteralPath $winget -PathType Leaf)) { throw 'Validated client path missing.' }
+          & $winget --version
+          if($LASTEXITCODE -ne 0){throw 'Installed WinGet client is unavailable.'}
+          & $winget validate --manifest $manifest
+          if($LASTEXITCODE -ne 0){throw 'WinGet native manifest/schema validation failed.'}
+          [ordered]@{ManifestHashes=$files;InstallerSHA256=$expected;NativeWinGetValidationPassed=$true;ActualInstallVerified=$false;Submitted=$false} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'receipt.json') -Encoding UTF8
+          Write-Host 'PASS: exact candidate manifests, native WinGet validation, public ZIP digest and portable launcher entry. No installation or submission.'
+      - name: Upload validation receipt
+        uses: actions/upload-artifact@v6
+        with:
+          name: DPB-v0.5.0-WinGet-validation-passed
+          path: ${{ runner.temp }}/DPB-WinGet-0.5.0-Validation/receipt.json
+          if-no-files-found: error
