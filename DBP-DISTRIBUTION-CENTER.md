@@ -97,7 +97,7 @@ on another saved version of the same application. Publish considers first
 listings. Pending submissions and missing information are pause points;
 old evidence is not proof of current availability. Reorder the preview
 by row number. DPB's package channels that use GitHub Release downloads
-must follow GitHub; Store can move independently. This preview does not
+must follow GitHub; Store can move independently. The order preview itself does not
 save order, contact providers, modify settings, or submit anything.
 
 The dry-run menu can also save its exact order to an offline rehearsal
@@ -142,3 +142,30 @@ GitHub's signature verification for the tag and commit. The checks are
 repeated around a separately approved draft upload. This route never
 creates a tag, pushes, or publishes the draft. Legacy draft routes warn
 when signatures are not checked.
+
+### README and release-notes layout
+
+Open **README and release-notes layout / preview update** in Distribution
+Center, or **README layout and reviewed documentation update** within Update
+Everywhere. The local, application-specific preference applies to future
+version profiles of that application. The default is **one README.md with
+version sections**; alternatively choose **separate version Markdown notes**.
+The preference never changes existing files.
+
+Select the actual project folder and the saved notes for the chosen version,
+or select an existing reviewed UTF-8 Markdown file. DPB previews the text
+changes and, after explicit approval, exports the proposed README or separate
+`README-vX.Y.Z.md` (existing `RELEASE_NOTES-vX.Y.Z.md` names are also supported)
+to a new review folder outside the project. Check `Documentation-Review.json`
+for the exact original and candidate hashes before independently applying or
+committing any change. A repeated single-README proposal for the same version
+replaces only its marked section and does not duplicate it. Other versions and
+all legacy notes remain untouched. Conflicting standalone files or an existing
+unmarked heading for the same release need manual review. DPB never deletes
+old notes or commits source from this menu.
+
+DPB's draft verifier accepts a single README section surrounded by exact
+`<!-- DPB RELEASE NOTES vX.Y.Z BEGIN -->` and
+`<!-- DPB RELEASE NOTES vX.Y.Z END -->` markers, or one standalone release-note
+file for that version. It extracts only the requested version from the tested
+commit; duplicate or ambiguous sources stop the draft workflow.

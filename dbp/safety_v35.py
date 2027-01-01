@@ -114,7 +114,8 @@ def winget_preflight(root):
         if r.get('source_sha')!=plan['source_sha'] or r.get('installer_sha256')!=plan['assets'][discovery.p.ci.EXE]['sha256']:continue
         path=paths.regular(r['manifest'])
         if digest(path)!=r['manifest_sha256']:raise SafetyError('Manifest drift')
-        check=winget.validate(path,'VALIDATE LOCAL MANIFEST')
+        check=winget.validate(path,'VALIDATE LOCAL MANIFEST',privacy=r.get('privacy_review'))
+        if r.get('manifest_hashes')!=check['manifest_hashes']:raise SafetyError('Complete WinGet manifest set drift; regenerate and review.')
         rows.append({'receipt':f.name,'manifest_sha256':r['manifest_sha256'],'schema_validation_passed':check['schema_validation_passed']})
     return {'source_sha':plan['source_sha'],'matching_manifest_validations':rows,'public_url_verified':False,'package_identifier_verified':False,'submission_authorized':False}
 

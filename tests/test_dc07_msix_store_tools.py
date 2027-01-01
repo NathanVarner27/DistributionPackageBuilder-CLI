@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
-from dbp import cli, msix_store as s
+from dbp import cli, distribution_center as dc, msix_store as s
 
 def manifest(name='NathanVarner27.ProjectShell',arch='x64',version='1.2.1.0'):
     return f'''<Package xmlns="{s.PACKAGE_NS}" xmlns:rescap="{s.RESTRICTED_NS}">
@@ -121,6 +121,49 @@ class StoreMSIX(unittest.TestCase):
         t=s.worksheet(s.parse_manifest(manifest(name='Other.Application')))
         self.assertIn('[describe',t)
         self.assertNotIn('ProjectShell is a local',t)
+
+    def test_store_readiness_names_privacy_blocker_and_never_certifies_link(self):
+        data=s.parse_manifest(manifest())
+        text=s.worksheet(data)
+        self.assertIn('BLOCKED: no public privacy policy URL supplied',text)
+        self.assertIn('Win32/Desktop Bridge apps always need one',text)
+        url='https://example.com/privacy'
+        text=s.worksheet(data,url)
+        self.assertIn('Privacy policy URL: '+url,text)
+        self.assertIn('signed-out reachability and exact-build coverage still require review',text)
+        self.assertNotIn('Privacy review status: BLOCKED',text)
+        with self.assertRaises(ValueError):s.worksheet(data,'file:///C:/private.txt')
+
+    def test_store_privacy_menu_reuses_saved_policy_only_when_selected(self):
+        url='https://example.com/privacy'
+        for number,expected in [('3',url),('', '')]:
+            with patch('builtins.input',side_effect=['n','n','n','n',number,'']),contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(s.privacy_menu(None,url),expected)
+            self.assertIn('Use the saved policy link',out.getvalue())
+            self.assertIn('Privacy policy URL: '+(expected or '[not supplied]'),out.getvalue())
+
+    def test_distribution_center_passes_existing_policy_to_privacy_menu(self):
+        url='https://example.com/privacy'
+        profile={'meta':{'name':'Demo','version':'1.0','privacy':url},'artifacts':[],'channels':{}}
+        out=io.StringIO()
+        with patch.dict('os.environ',{'LOCALAPPDATA':str(self.root)}),patch.object(cli,'recent_repo',return_value=None):
+            dc.save({'demo | 1.0':profile})
+            with contextlib.redirect_stdout(out),patch('builtins.input',side_effect=['25','1','13','n','n','n','n','3','EXPORT','0','0']):
+                self.assertEqual(cli.main([]),0)
+        f,=self.root.rglob('Privacy-Policy-Link.txt')
+        self.assertIn('Privacy policy URL: '+url,f.read_text())
+        self.assertIn('Pending signed-out and exact-build review',f.read_text())
+
+    def test_store_privacy_policy_not_reused_for_a_new_package_implicitly(self):
+        p=self.root/'demo.msix'; self.pack(None,self.stage,p)
+        url='https://example.com/privacy'
+        out=io.StringIO()
+        inputs=['24','1',str(p),'','5','n','n','n','n','1',url,'','1',str(p),'','4','0','0']
+        with patch.dict('os.environ',{'LOCALAPPDATA':str(self.root)}),patch.object(cli,'recent_repo',return_value=None),contextlib.redirect_stdout(out),patch('builtins.input',side_effect=inputs):
+            self.assertEqual(cli.main([]),0)
+        f,=self.root.rglob('Store-Capability-Worksheet.txt')
+        self.assertIn('BLOCKED: no public privacy policy URL supplied',f.read_text())
+        self.assertNotIn(url,f.read_text())
 
     def test_real_menu_inspect_and_export_without_repo(self):
         p=self.root/'demo.msix'; self.pack(None,self.stage,p)

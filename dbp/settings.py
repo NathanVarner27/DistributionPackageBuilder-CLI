@@ -143,11 +143,15 @@ def privacy_menu():
         print(f'\nSettings | Privacy & Security\nRemember last repository: {state}')
         print('NDLog reporting is managed through Catalogue. This menu does not contact services.')
         print('1. Turn remembering on\n2. Turn remembering off and forget the saved path'
-              '\n3. Forget the saved path only\n0. Back')
+              '\n3. Forget the saved path only\n4. Local SSH signing and passphrases\n0. Back')
         try:
             choice = input('Number: ').strip()
             if choice == '0':
                 return
+            if choice == '4':
+                from .signing_vault import menu as signing_menu
+                signing_menu()
+                continue
             if choice == '1':
                 set_remember_repository(True)
                 print('Future selections can be remembered again.')

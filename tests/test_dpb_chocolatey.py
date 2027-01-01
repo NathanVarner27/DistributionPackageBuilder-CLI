@@ -22,6 +22,9 @@ class ChocolateyRecipeTests(TestCase):
             self.assertEqual(metadata.findtext("n:metadata/n:id", namespaces=ns), "dpb.portable")
             self.assertEqual(metadata.findtext("n:metadata/n:version", namespaces=ns), "0.5.0")
             self.assertIsNone(metadata.find("n:metadata/n:dependencies", ns))
+            self.assertEqual(metadata.findtext("n:metadata/n:packageSourceUrl", namespaces=ns),
+                             f"{choco.REPO}/blob/{choco.RECIPE_SOURCE}/dbp/dpb_chocolatey.py")
+            self.assertNotEqual(choco.RECIPE_SOURCE, choco.SOURCE)
             self.assertIn(choco.URL, (out / "tools/chocolateyInstall.ps1").read_text())
             self.assertIn(choco.CHECKSUM, (out / "tools/chocolateyInstall.ps1").read_text())
             self.assertIn("Install-BinFile -Name 'dpb'", (out / "tools/chocolateyInstall.ps1").read_text())

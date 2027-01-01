@@ -628,14 +628,14 @@ def verified_assets(root,record,assets):
     return r
 
 
-def manifest_draft(root,record,assets,parent,identifier,approval):
+def manifest_draft(root,record,assets,parent,identifier,approval,*,privacy=None,schema=None):
     if approval!='PREPARE TESTED WINGET DRAFT': raise SafetyError('Explicit manifest approval required')
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9][A-Za-z0-9-]*)+',identifier): raise SafetyError('Invalid package identifier')
     r=verified_assets(root,record,assets)
-    out=evidence.destination(parent,'DBP-WinGet-DRAFT');out.mkdir(exist_ok=False); f=out/(identifier+'.yaml')
-    q=json.dumps
-    body='\n'.join(['# LOCAL DRAFT - release URL and identifier still require verification','PackageIdentifier: '+q(identifier),'PackageVersion: 1.2.0','PackageLocale: en-US','Publisher: Nathan Varner','PackageName: ProjectShell','License: Apache-2.0','ShortDescription: Accessibility-first PowerShell project manager','InstallerType: exe','Scope: user','InstallerSwitches:','  Silent: '+q(FLAGS[0]),'  SilentWithProgress: '+q(FLAGS[1]),'Installers:','- Architecture: x64','  InstallerUrl: '+q(winget.URL),'  InstallerSha256: '+r['hashes'][evidence.EXE].upper(),'ManifestType: singleton','ManifestVersion: 1.6.0',''])
-    f.write_text(body,encoding='utf8'); result={'source_sha':r['source_sha'],'manifest':str(f),'manifest_sha256':digest(f),'installer_sha256':r['hashes'][evidence.EXE],'native_ci':r['native_ci'],'classification':'CI-tested switches; local draft, URL and identifier not verified','release_ready':False,'submission_ready':False};result['record']=v.save('du05int5-winget',result);return result
+    from . import winget_manifest as manifest
+    # Retain the exact version/source restrictions of this historical route.
+    check=manifest.projectshell_draft(parent,identifier,r['hashes'][evidence.EXE],FLAGS[0],FLAGS[1],winget.URL,privacy=privacy,schema=schema)
+    result={**check,'source_sha':r['source_sha'],'installer_sha256':r['hashes'][evidence.EXE],'native_ci':r['native_ci'],'classification':'CI-tested switches; local draft, URL and identifier not verified','release_ready':False,'submission_ready':False};result['record']=v.save('du05int5-winget',result);return result
 
 def menu():
     while True:
@@ -648,7 +648,7 @@ def menu():
             root=profile.load_profile()
             if n=='2':
                 record=receipts.choose(sorted(str(x) for x in v.state().glob('du05int5r2-native-commit-*.json')),'R2 repair commit');p=repair_plan(root,record);print(json.dumps(p,indent=2));result=repair_commit(root,record,p,input('Type BUILD AND COMMIT ARCHIVE REPAIR: ').strip())
-            elif n=='12':result=winget.validate(input('Manifest path: ').strip().strip('"'),input('Type VALIDATE LOCAL MANIFEST: ').strip())
+            elif n=='12':result=winget.prompt_validate()
             else:
                 record=receipts.choose(sorted(str(x) for x in v.state().glob('du05int5r3-native-commit-*.json')),'Repair commit')
                 if n=='3':
@@ -666,6 +666,6 @@ def menu():
                 elif n=='10':
                     p=inventory(root,record);print(json.dumps(p,indent=2));parent=input('Existing output parent [Downloads]: ').strip() or str(Path.home()/'Downloads');result=retrieve(root,record,parent,p,input('Type RETRIEVE NATIVE MAIN CI ARTIFACTS: ').strip())
                 elif n=='11':
-                    a=receipts.choose(sorted(str(x) for x in v.state().glob('du05int5-ci-evidence-*.json')),'Native CI evidence');parent=input('Existing manifest parent [Downloads]: ').strip() or str(Path.home()/'Downloads');identifier=input('Proposed package identifier: ').strip();result=manifest_draft(root,record,a,parent,identifier,input('Type PREPARE TESTED WINGET DRAFT: ').strip())
+                    a=receipts.choose(sorted(str(x) for x in v.state().glob('du05int5-ci-evidence-*.json')),'Native CI evidence');parent=input('Existing manifest parent [Downloads]: ').strip() or str(Path.home()/'Downloads');identifier=input('Proposed package identifier: ').strip();result=manifest_draft(root,record,a,parent,identifier,input('Type PREPARE TESTED WINGET DRAFT: ').strip(),privacy=winget.prompt_privacy())
             print(json.dumps(result,indent=2))
         except (SafetyError,OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as e: print('Blocked:',e)

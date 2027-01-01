@@ -373,6 +373,7 @@ def report_rows(p):
         missing=[label for name,label,_ in FIELDS if name in expected and not p['meta'].get(name)]
         readiness=('Not a searchable listing' if key=='file' else
                    ('Needs: '+', '.join(missing) if missing else 'Shared fields complete; destination metadata not independently checked'))
+        if key=='winget':readiness+='; current schema and privacy applicability/URL review required before manifest export'
         out.append({'Channel':label,'Local files':sum(a['channel']==key for a in p['artifacts']),
                     'Submission (your record)':c.get('private','Not recorded') if key in REVIEW_CHANNELS else 'Not applicable','Public result':check.get('status','Not checked'),
                     'Discovery metadata':readiness,
@@ -471,7 +472,12 @@ def register(p, key, path, expected=''):
     return row
 
 
-def review_bundle(p, copy_files=False):
+def review_bundle(p, copy_files=False, *, winget_privacy=None):
+    if copy_files:
+        from .winget_manifest import preflight_attached
+        from .distribution_safety import SafetyError
+        try:preflight_attached(p,winget_privacy)
+        except SafetyError as e:raise CenterError(str(e)) from None
     dst=fresh()
     lines=['Listing metadata for '+p['meta']['name']+' '+p['meta']['version'],'Fill in missing values before submitting.']
     lines.extend(f"{label}: {p['meta'].get(k) or '[not entered]'}" for k,label,_ in FIELDS)
@@ -800,9 +806,14 @@ def prepare(p, selected):
              ('msix','Build an unsigned MSIX from reviewed staging'),('art','Create correctly sized artwork from a PNG'),
              ('scoop','Create a Scoop candidate manifest from a reviewed ZIP'),
              ('folder','Collect attached files and metadata in separate channel folders'),
-             ('python_exe','Build a portable Windows EXE from Python source')]
+             ('python_exe','Build a portable Windows EXE from Python source'),
+             ('winget','WinGet: prepare current-schema manifests or validate an existing set')]
     k=choose(options)
     if not k:return
+    if k=='winget':
+        from .winget_manifest import center_menu as winget_menu
+        winget_menu(p)
+        return
     if k=='python_exe':
         from .portable_exe import menu as portable_menu
         portable_menu(p,selected)
@@ -855,7 +866,14 @@ def prepare(p, selected):
     if k=='folder':
         require(p['artifacts'],'Attach at least one file before collecting deliverables.')
         if ask('Type PREPARE to copy the exact attached files into a new local review folder: ')=='PREPARE':
-            dst=review_bundle(p,True)
+            from .winget_manifest import attached_manifest_rows, prompt_profile_privacy
+            from .distribution_safety import SafetyError
+            privacy=None
+            if attached_manifest_rows(p):
+                try:privacy=prompt_profile_privacy(p,ask=ask)
+                except SafetyError as e:raise CenterError(str(e)) from None
+                print('Checking official current Microsoft schema metadata and native WinGet validation before copying the attached set.')
+            dst=review_bundle(p,True,winget_privacy=privacy)
             print('Local review folder: '+str(dst))
         return
     if k=='scoop':
@@ -1025,7 +1043,7 @@ def next_steps(p):
         print({
             'github':'Use your GitHub release editor to upload reviewed files and publish.',
             'ghcr':'Prepare and push a reviewed registry artifact using your connected release workflow.',
-            'winget':'Prepare the exact installer manifest and submit it to the community catalog. A moderator may need to approve it.',
+            'winget':'Use Build/prepare → WinGet manifest controls to recheck current schema, privacy policy applicability and complete three-file YAML before independently submitting to the community catalog. A moderator may need to approve it.',
             'choco':'Attach a reviewed package made for the application. Submit through the community publisher account; moderation is separate.',
             'scoop':'Prepare a candidate manifest here, then publish it to a bucket you control or submit it for community review.',
             'store':'Use Partner Center for account-only fields, certification and publishing. App identity, signing and listing acceptance are separate.',
@@ -1155,7 +1173,8 @@ def menu(selected=None):
           ('signature_review','GitHub signing: check a local commit and tag'),
           ('release_everywhere','Update or Publish Everywhere: dry run'),
           ('channel_variants','Prepare DPB channel-specific source'),
-          ('market_readiness','Market Readiness: review exact local files')]
+          ('market_readiness','Market Readiness: review exact local files'),
+          ('readme_updates','README and release-notes layout / preview update')]
     while True:
         p=data[current]
         print('\nDBP Distribution Center | '+p['meta']['name']+' '+p['meta']['version'])
@@ -1207,9 +1226,13 @@ def menu(selected=None):
                 from .market_readiness import menu as readiness_menu
                 readiness_menu()
                 continue
+            elif k=='readme_updates':
+                from .readme_updates import menu as readme_menu
+                readme_menu(p, selected)
+                continue
             elif k=='release_everywhere':
                 from .release_everywhere import menu as everywhere_menu
-                everywhere_menu(p, tuple(data.values()))
+                everywhere_menu(p, tuple(data.values()), selected=selected)
                 continue
             elif k=='signature_review':
                 from .github_signature_preflight import menu as signature_menu
@@ -1236,7 +1259,7 @@ def menu(selected=None):
             elif k=='ai':print('AI coming soon. Enter descriptions, keywords, or release notes manually under listing metadata.')
             elif k=='privacy':
                 from .msix_store import privacy_menu
-                privacy_menu(None)
+                privacy_menu(None,p['meta'].get('privacy',''))
             elif k=='info':
                 next_steps(p)
             elif k=='switch':

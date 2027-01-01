@@ -81,7 +81,7 @@ def menu():
                     out=m.development_export(r['source_folder'],p['repository'],p['version'],p['workflow'],folder,p['git_tag'],input('New absolute export folder: ').strip(),input('Type EXPORT ATTESTED DEVELOPMENT FILES: ').strip(),expected_source=p['source_sha'],expected_inventory=(p['artifacts'],p['checksum_file']))
                 elif n=='4':out=execute(profile,folder,'github-release',int(input('Exact existing draft ID: ')))
                 elif n=='5':out=execute(profile,folder,'ghcr')
-                else:out=handoff.winget_handoff(profile,folder,*[input(x).strip() for x in ('Exact installer filename: ','Package identifier: ','Publisher: ','Package name: ','License: ','Short description: ','Architecture: ','Silent switch: ','Silent with progress switch: ','Existing output parent: ','Type PREPARE WINGET HANDOFF: ')])
+                else:out=handoff.prompt_winget_handoff(profile,folder)
             else:print('Invalid selection');continue
             print(json.dumps(out,indent=2),flush=True)
         except (EOFError,KeyboardInterrupt):return

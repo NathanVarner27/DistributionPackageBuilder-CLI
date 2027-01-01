@@ -254,7 +254,11 @@ def build(source,sdk,dest,packer=native_pack):
     return pkg,result
 
 
-def worksheet(info):
+def worksheet(info, policy=''):
+    if policy:
+        public_link(policy)
+    privacy_status=('URL supplied; signed-out reachability and exact-build coverage still require review.'
+                    if policy else 'BLOCKED: no public privacy policy URL supplied.')
     notes=['MSIX Store preparation - review before submitting',
            'Identity: '+info['identity'],'Version: '+info['version'],'Architecture: '+info['architecture'],
            'Restricted capabilities: '+(', '.join(info['restricted_capabilities']) or 'none declared'),
@@ -264,6 +268,11 @@ def worksheet(info):
            '[ ] Review the uploaded package and note any Partner Center validation warnings.',
            '[ ] Run isolated install, launch and removal against the exact tested build; test signing is not public publisher trust.',
            '[ ] Verify pricing, markets, hardware requirements, IARC, listing text and real screenshots.',
+           '[ ] Enter a public privacy policy URL in Partner Center. Win32/Desktop Bridge apps always need one.',
+           'Privacy policy URL: '+(policy or '[not supplied]'),
+           'Privacy review status: '+privacy_status,
+           '[ ] Open the URL signed out and confirm readability and exact-build data handling.',
+           PRIVACY_DOC,
            '[ ] Disclose known WACK warnings and include short reviewer test steps. Submit only after owner review.',
            '', 'Restricted capability justification: confirm each claim against the shipped build.']
     for capability in info['restricted_capabilities']:
@@ -311,6 +320,7 @@ def privacy_review(access,collect,transmit,dependencies,policy='',capabilities=N
            'Desktop Bridge and Win32 products still need a privacy policy for Microsoft Store. Enter its public URL in Partner Center.','',
            'Privacy policy URL: '+(policy or '[not supplied]'),
            'URL status: '+('Entered but not fetched or verified.' if policy else 'No URL entered.'),
+           'Store privacy review status: '+('Pending signed-out and exact-build review.' if policy else 'BLOCKED: no public privacy policy URL supplied.'),
            'Open the URL signed out. Confirm it is public, readable, describes this exact app/version, and matches its data handling.',
            'Review local data, optional network features, support requests, and third-party services.',
            'A GitHub file or other public HTTPS policy page can be used if the destination accepts it. A repository or release-list home page is not a policy.',
@@ -318,7 +328,7 @@ def privacy_review(access,collect,transmit,dependencies,policy='',capabilities=N
            'Microsoft Store guidance: '+PRIVACY_DOC,''])
 
 
-def privacy_menu(info):
+def privacy_menu(info, saved_policy=''):
     print('Privacy policy: answer for the exact build, including optional features and bundled services.')
     ans=[]
     for label in ('Accesses personal information, including on-device access',
@@ -329,6 +339,8 @@ def privacy_menu(info):
         ans.append({'y':'yes','n':'no','u':'unsure','':'unsure'}.get(raw,raw))
     print('1. Use an existing public HTTPS policy link')
     print('2. Build a GitHub file link from owner/repo, ref and policy path')
+    if saved_policy:
+        print('3. Use the saved policy link (review for this exact build)')
     print('Enter. Skip link')
     n=text_prompt('Number: ')
     link=''
@@ -339,6 +351,8 @@ def privacy_menu(info):
         ref=text_prompt('Branch, tag or commit (Enter = main): ') or 'main'
         path=text_prompt('Policy file path (Enter = PRIVACY.md): ') or 'PRIVACY.md'
         link=github_policy(repo,ref,path)
+    elif n=='3' and saved_policy:
+        link=saved_policy
     elif n:
         raise ValueError('Choose a listed link option.')
     report=privacy_review(*ans,policy=link,capabilities=info['restricted_capabilities'] if info is not None else None)
@@ -347,6 +361,7 @@ def privacy_menu(info):
         dest=folder()/'Privacy-Policy-Link.txt'
         with dest.open('x',encoding='utf-8') as f:f.write(report)
         print('Local privacy worksheet: '+str(dest))
+    return link
 
 
 def default_sdk():
@@ -358,6 +373,7 @@ def default_sdk():
 
 def menu():
     current=None
+    current_policy=''
     while True:
         print('\nDBP MSIX Store Preparation (local only)')
         print('1. Inspect MSIX identity, capability, contents and checksum\n2. Inspect a reviewed staging folder\n3. Build unsigned desktop MSIX and verify the staged bytes\n4. Export Store readiness and restricted-capability worksheet\n5. Privacy-policy guidance and link export\n0. Return')
@@ -369,6 +385,7 @@ def menu():
                 p=path_prompt('Single MSIX path (Enter cancels): ')
                 if p:
                     current=inspect(p,text_prompt('Trusted SHA-256 (optional): '))
+                    current_policy=''
                     print(json.dumps(current,indent=2))
                     print('A signature entry is not a trusted signature. No certification performed.')
             elif n in ('2','3'):
@@ -378,6 +395,7 @@ def menu():
                 print(json.dumps({**stage,'staged_files':len(files)},indent=2))
                 if n=='2':
                     current=stage
+                    current_policy=''
                     continue
                 require(os.name=='nt','Building requires Windows.')
                 sdk=default_sdk()
@@ -392,15 +410,16 @@ def menu():
                 dest=new_build_folder(p,output)
                 print('Build and readback folder: '+str(dest))
                 pkg,current=build(p.absolute(),sdk.absolute(),dest)
+                current_policy=''
                 print('PASS: package structure and staged bytes match: '+str(pkg))
                 print('SHA-256: '+current['package_sha256'])
                 print('No signing, installation, upload, or certification.')
             elif n=='5':
-                privacy_menu(current)
+                current_policy=privacy_menu(current,current_policy)
             elif n=='4':
                 require(current is not None,'Inspect a package or staging folder first.')
                 p=folder()/'Store-Capability-Worksheet.txt'
-                with p.open('x',encoding='utf-8') as f:f.write(worksheet(current))
+                with p.open('x',encoding='utf-8') as f:f.write(worksheet(current,current_policy))
                 print('Local worksheet: '+str(p))
             else:
                 print('Choose a displayed number.')

@@ -41,6 +41,70 @@ jobs:
           npm --version
           python -m unittest discover -s tests -q
           python -c "import gpb; from gpb.core import GPBError; print('GPB CLI source loaded')"
+      - name: Actual Windows Credential Manager and encrypted OpenSSH synthetic acceptance
+        shell: bash
+        run: |
+          python - <<'PY'
+          import sys, unittest
+          sys.path.insert(0, 'tests')
+          names = [
+              'test_local_ssh_signing.WindowsVaultAcceptance.test_synthetic_local_round_trip_and_remove',
+              'test_local_ssh_signing.SyntheticTagTest.test_real_encrypted_ssh_signing_via_pipe',
+          ]
+          result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names))
+          if not result.wasSuccessful() or result.skipped or result.testsRun != len(names):
+              sys.exit(1)
+          PY
+      - name: Install pinned official Microsoft WinGet client on disposable runner
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') { throw 'Disposable GitHub-hosted runner required.' }
+          $root=Join-Path $env:RUNNER_TEMP 'Winget-1.30.320-Validator'
+          if (Test-Path $root) { throw 'Existing review directory.' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          $base='https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
+          $bundle=Join-Path $root 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
+          $deps=Join-Path $root 'DesktopAppInstaller_Dependencies.zip'
+          Invoke-WebRequest -UseBasicParsing -Uri "$base/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" -OutFile $bundle
+          Invoke-WebRequest -UseBasicParsing -Uri "$base/DesktopAppInstaller_Dependencies.zip" -OutFile $deps
+          if ((Get-FileHash $bundle).Hash -ine 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c' -or (Get-FileHash $deps).Hash -ine '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0') { throw 'Official validator digest mismatch.' }
+          Expand-Archive -LiteralPath $deps -DestinationPath (Join-Path $root 'dependencies')
+          $depsX64=@(Get-ChildItem -LiteralPath (Join-Path $root 'dependencies\x64') -Filter '*.appx' -File)
+          if ($depsX64.Count -ne 3) { throw 'Unexpected official x64 dependency count.' }
+          Add-AppxPackage -Path $bundle -DependencyPath @($depsX64.FullName) -ErrorAction Stop
+          $pkg=Get-AppxPackage -Name Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1
+          if (!$pkg -or $pkg.Publisher -notmatch 'Microsoft Corporation') { throw 'Expected registered Microsoft Desktop App Installer.' }
+          $winget=Join-Path $pkg.InstallLocation 'winget.exe'
+          if (!(Test-Path -LiteralPath $winget -PathType Leaf)) { throw 'Registered validator executable missing.' }
+          $version=& $winget --version
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^v?1\.(2[89]|[3-9][0-9])\.') { throw "Validator still obsolete: $version" }
+          "REVIEW_WINGET=$winget" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "PASS: official current WinGet $version"
+      - name: Validate generated DPB WinGet manifest set using official schema and native client
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, pathlib, tempfile
+          from dbp import winget_manifest as w
+          schema = w.current_schema()
+          privacy = {"required": True, "url": w.PROJECTSHELL_PRIVACY}
+          fields = dict(identifier="NathanVarner.ProjectShell", version="1.3.0",
+                        publisher="Nathan Varner", name="ProjectShell", license="Apache-2.0",
+                        description="Local reviewed project tooling.",
+                        url="https://github.com/NathanVarner27/ProjectShell/releases/download/v1.3.0/ProjectShell-v1.3.0-Windows-x64-Setup.exe",
+                        sha256="85dcc1da74eee5e52db4c0bb244442841478d6ddca7928753f06340bc5cdff84",
+                        architecture="x64", silent="--silent", progress="--silent-with-progress")
+          with tempfile.TemporaryDirectory() as temp:
+              root = pathlib.Path(temp)
+              for name, contents in w.documents(schema, privacy, **fields).items():
+                  (root / name).write_text(contents, encoding="utf-8")
+              result = w.validate_set(root, privacy, schema=schema, identifier=fields["identifier"],
+                                      version=fields["version"], which=lambda _: os.environ["REVIEW_WINGET"])
+              print("Native schema:", result["schema_version"], "validation:", result["schema_validation_passed"])
+              assert result["schema_validation_passed"], result["diagnostic"]
+              assert result["submission_ready"] is False and result["release_ready"] is False
+          PY
       - name: Test draft release guards (mocked GitHub)
         run: python -I -B scripts/draft_release/Test-DraftChecks.py
       - name: Verify CLI doctor (read only)

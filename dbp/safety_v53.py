@@ -29,7 +29,7 @@ def review(profile, folder, selected, approval, draft_id=None, identifier=None, 
                 row.update(identifier_lookup=handoff.lookup.winget_lookup(identifier),public_installer=handoff.public_readback(handoff.installer_url(plan,installer),matches[0]))
                 row.update(status='handoff-review-only',blockers=['Identifier ownership, pending submissions and case-insensitive uniqueness require review','Installer behavior, architecture, scope and independent submission review required']+([] if row['public_installer']['verified'] else ['Exact installer not publicly available']))
             elif destination=='microsoft-store':
-                row.update(status='external-evidence-required',blockers=['Production MSIX and authenticated reserved identity required','Signing, certification, listing and independent submission review required'],next_action='Use unified menu 7 to inspect production package and prepare Partner Center handoff')
+                row.update(status='external-evidence-required',blockers=['Production MSIX and authenticated reserved identity required','Signing, certification, listing and independent submission review required','Public privacy policy URL required for Win32/Desktop Bridge; verify exact build and listing link'],next_action='Use unified menu 7 to inspect production package and prepare Partner Center handoff')
             elif destination=='local':
                 r=profiles.prepare_saved(profile,folder,['local'],'REVIEW SAVED DISTRIBUTION')
                 row.update(status='verified-export-candidate',evidence=r['record'],next_action='Use unified menu 3 for explicit local export',blockers=[])
