@@ -1,7 +1,7 @@
 # Distribution Package Builder Privacy Policy
 
 **Publisher:** Nathan Varner (NathanVarner27)  
-**Last updated:** December 31, 2026
+**Last updated:** January 1, 2027
 **Scope:** Distribution Package Builder (DPB), including the Windows Microsoft Store build. Feature availability varies by version.
 
 ### What DPB accesses and stores locally
@@ -11,6 +11,8 @@ DPB reads the project folders, repositories, and files you select to inspect, pa
 DPB does not require a DPB account. Opening or inspecting a local project does not by itself upload its contents.
 
 For versions that support documentation layout preferences, DPB stores the selected single-README or separate-version-note style locally, keyed by the saved application name. Reviewed documentation proposals are written to a separate local folder and may include project information; they do not silently edit or publish the source repository.
+
+For versions with live release coordination, the user chooses a local checkpoint folder. It records application and channel identifiers, exact file paths and hashes, source/recipe commit identifiers, action state, reported receipt URLs and reviewed GitHub Actions run identifiers. Keep these ordinary local JSON records private; they are not separately encrypted. The coordinator does not persist provider credentials in this checkpoint.
 
 ### When information leaves your device
 

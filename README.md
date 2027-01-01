@@ -38,10 +38,11 @@ For desktop package managers that require an EXE entry point, a separate [WinGet
 
 <!-- DPB RELEASE NOTES v0.6.0 END -->
 
-### Live release coordination (separate review candidate)
+<!-- DPB RELEASE NOTES v0.7.0 BEGIN -->
+### What’s new in v0.7.0 (release candidate)
 
 Update Everywhere and Publish Everywhere still begin with an offline preview;
-the new **Start or resume LIVE release coordination** option is separate in this development candidate, not part of the already-published v0.6.0 release.
+the new **Start or resume LIVE release coordination** option is separate. This feature is included in the v0.7.0 candidate, not the already-published v0.6.0 release.
 Pin the reviewed source repository, signed commit, per-channel exact version
 and attached independently checked files. A local checkpoint distinguishes
 command accepted, externally reported submission, pending moderation, public
@@ -64,11 +65,13 @@ operation is not retried automatically. Scoop, WinGet, Scoop Extras, Microsoft
 Store, and SourceForge require the authenticated provider/PR handoff, with a
 recorded submission receipt and actual public checks; a local file delivery is
 an exact-copy operation, not a public listing. The new adapters require separate
-provider sandbox/Windows acceptance; existing v0.6.0 release work is independent.
+provider credentialed acceptance on a legitimate new release. The v0.7.0 candidate has not yet been published.
+
+<!-- DPB RELEASE NOTES v0.7.0 END -->
 
 ### Install from Microsoft Store (Windows x64)
 
-Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The last confirmed public Store version is **0.5.0.0**; v0.6.0.0 is not yet confirmed available. The new package requires existing Python 3.12–3.14 and Windows .NET Framework. To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`; after the new version is available, `dpbstore.exe --runtime-check` verifies its source files. Check the Store for the currently available version.
+Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The last confirmed public Store version is **0.5.0.0**; v0.6.0.0 is in submission and is not yet confirmed available. The new package requires existing Python 3.12–3.14 and Windows .NET Framework. To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`; after the new version is available, `dpbstore.exe --runtime-check` verifies its source files. Check the Store for the currently available version.
 
 ### Install or update with Scoop (Windows x64)
 
@@ -84,10 +87,10 @@ If DPB is already installed, run `scoop update` to refresh the bucket, then `sco
 
 ### Chocolatey and WinGet (Windows x64)
 
-Chocolatey v0.5.0 is approved; the WinGet v0.5.0 PR is pending. v0.6.0 is not yet confirmed available through either provider. Check the linked listing or PR before relying on ordinary catalog installation. Both need an existing Python 3.12, 3.13, or 3.14. WinGet also uses Windows .NET Framework for the app-only launcher. Neither includes a Python runtime.
+Chocolatey v0.5.0 is approved; v0.6.0 has been submitted to Chocolatey and the existing WinGet PR now targets v0.6.0. Provider approval and public availability are separate. Check the linked listing or PR before relying on ordinary catalog installation. Both need an existing Python 3.12, 3.13, or 3.14. WinGet also uses Windows .NET Framework for the app-only launcher. Neither includes a Python runtime.
 
-- [Chocolatey: `dpb.portable`](https://community.chocolatey.org/packages/dpb.portable/0.5.0). After approval, use `choco install dpb.portable --version=0.5.0` for a fresh install or `choco upgrade dpb.portable --version=0.5.0` for an existing Chocolatey installation.
-- [WinGet: `NathanVarner.DistributionPackageBuilder`](https://github.com/microsoft/winget-pkgs/pull/500781). After the manifest is accepted and the catalog refreshes, use `winget install --id NathanVarner.DistributionPackageBuilder --exact --version 0.5.0`.
+- [Chocolatey: `dpb.portable`](https://community.chocolatey.org/packages/dpb.portable/0.5.0). Version 0.5.0 is the last confirmed approved version. After v0.6.0 approval, use `choco install dpb.portable --version=0.6.0` or `choco upgrade dpb.portable --version=0.6.0`.
+- [WinGet: `NathanVarner.DistributionPackageBuilder`](https://github.com/microsoft/winget-pkgs/pull/500781). After the manifest is accepted and the catalog refreshes, use `winget install --id NathanVarner.DistributionPackageBuilder --exact --version 0.6.0`.
 
 Use `dpb --runtime-check` from the selected package manager's launcher; if multiple package managers are installed, check which `dpb` command your terminal resolves.
 
@@ -138,7 +141,7 @@ Use public-share Markdown or text for announcements and reviewed PNG artwork for
 
 Distribution Center can record or check supported information for GitHub Releases, GitHub Container Registry, WinGet, Chocolatey, custom Scoop buckets, Scoop Extras, SourceForge, PyPI, npm, and NuGet. It can also track standalone files and Microsoft Store information. **Microsoft Store certification and private provider decisions must be checked separately.** A public result is a point-in-time observation, not a background monitor or proof that a package installs.
 
-DPB v0.6.0 is the [verified immutable GitHub Release](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.6.0). This project’s Scoop bucket points to that exact ZIP. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli), Chocolatey, WinGet and Microsoft Store may lag behind the GitHub release; verify each provider independently. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
+DPB v0.6.0 is the [verified immutable GitHub Release](https://github.com/NathanVarner27/DistributionPackageBuilder-CLI/releases/tag/v0.6.0). This project’s Scoop bucket points to that exact ZIP; the v0.6.0 GitHub Packages OCI file bundle was also read back publicly and verified. [GitHub Packages](https://github.com/users/NathanVarner27/packages/container/package/distributionpackagebuilder-cli), Chocolatey, WinGet and Microsoft Store may lag behind the GitHub release; verify each provider independently. **A channel mentioned in this README is not a claim that DPB is listed there, meets its requirements, or has been approved by it.** DPB is an independent project and is not affiliated with, sponsored by, or endorsed by GitHub, Microsoft, or any other named platform or community.
 
 - Review source and dependencies before building. A build environment is not a security sandbox.
 - Verify redistribution rights, signatures or signing requirements, and clean-machine install and uninstall behavior separately. A checksum confirms a match against a trusted value; it does not establish safety.
