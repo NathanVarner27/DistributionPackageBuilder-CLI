@@ -36,6 +36,27 @@ For desktop package managers that require an EXE entry point, a separate [WinGet
 - **Optional local SSH-signed tags:** in Settings → Privacy & Security → Local SSH signing, choose masked input (default) or visible typing, and optionally save a verified key's passphrase in Windows Credential Manager. Saving requires explicit approval, and a stored passphrase remains accessible to programs running as your Windows account. DPB does not intercept external Git/GPG prompts, push a tag, or publish a release.
 - **Other distribution metadata:** Store readiness checks require a reviewed privacy-policy URL, and the Chocolatey recipe identifies its package source. These checks do not constitute provider approval.
 
+### Live release coordination (separate review candidate)
+
+Update Everywhere and Publish Everywhere still begin with an offline preview;
+the new **Start or resume LIVE release coordination** option is separate.
+Pin the reviewed source repository, signed commit, per-channel exact version
+and attached independently checked files. A local checkpoint distinguishes
+command accepted, externally reported submission, pending moderation, public
+listing and matching provider-declared hashes. It never treats a rehearsal as
+publication. GitHub Releases (draft, then explicit publication), GHCR, Chocolatey,
+PyPI wheels, npm and NuGet have narrowly gated native execution routes. They
+require a fresh exact-source GitHub attestation for every file, enabled current
+Windows Defender scanning on copies, unchanged bytes, explicit provider-owner
+inventory review, existing provider authentication and per-action typed approval.
+The legacy remote publication suspension is unchanged. A failed or uncertain
+operation is not retried automatically. Scoop, WinGet, Scoop Extras, Microsoft
+Store, and SourceForge require the authenticated provider/PR handoff, with a
+recorded submission receipt and actual public checks; a local file delivery is
+an exact-copy operation, not a public listing. The new adapters require separate
+provider sandbox/Windows acceptance; existing v0.6.0 release work is independent.
+
+
 <!-- DPB RELEASE NOTES v0.6.0 END -->
 
 ### Install from Microsoft Store (Windows x64)

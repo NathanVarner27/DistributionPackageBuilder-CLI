@@ -53,7 +53,7 @@ CHANNEL_HELP = {
 
 # Supported reads. A saved webpage URL is never fetched by DBP.
 HOSTS = {'api.github.com','raw.githubusercontent.com','ghcr.io','community.chocolatey.org',
-         'sourceforge.net','pypi.org','registry.npmjs.org','api.nuget.org'}
+         'sourceforge.net','pypi.org','registry.npmjs.org','api.nuget.org','displaycatalog.mp.microsoft.com'}
 PUBLIC = ('Not checked','Public listing confirmed','Listed in catalog source','Public artifact confirmed',
           'Public manifest confirmed','Public asset link confirmed','Pending approval','Exact version not found',
           'Unlisted','Unable to verify','Manual check needed')

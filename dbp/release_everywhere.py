@@ -163,8 +163,8 @@ def display(profile, rows, mode):
 
 
 def menu(profile, saved_profiles, *, selected=None):
-    mode = choose([('update', 'Update Everywhere dry run (existing listings)'),
-                   ('publish', 'Publish Everywhere dry run (first listings)')])
+    mode = choose([('update', 'Update Everywhere (preview first; optional live coordination)'),
+                   ('publish', 'Publish Everywhere (preview first; optional live coordination)')])
     if mode is None:
         return
     rows = plan(profile, saved_profiles, mode)
@@ -185,9 +185,17 @@ def menu(profile, saved_profiles, *, selected=None):
                          ('build_pin', 'Pin private Windows build files for GitHub Releases'),
                          ('github_handoff', 'Export GitHub draft handoff (offline)'),
                          ('market_readiness', 'Market Readiness: review exact local files'),
-                         ('readme_updates', 'README layout and reviewed documentation update')])
+                         ('readme_updates', 'README layout and reviewed documentation update'),
+                         ('live', 'Start or resume LIVE release coordination (real provider checks/actions)')])
         if action is None:
             return
+        if action == 'live':
+            from .everywhere_live import menu as live_menu
+            try:
+                live_menu(profile, saved_profiles, mode, rows)
+            except (CenterError,OSError,ValueError) as exc:
+                print('Live coordination stopped: '+str(exc))
+            continue
         if action == 'readme_updates':
             from .readme_updates import menu as readme_menu
             readme_menu(profile, selected)
