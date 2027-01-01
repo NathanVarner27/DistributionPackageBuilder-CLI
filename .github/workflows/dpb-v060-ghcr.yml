@@ -1,0 +1,183 @@
+name: DPB v0.6.0 GitHub Packages (manual upload)
+
+on:
+  workflow_dispatch:
+    inputs:
+      approval:
+        description: 'Type UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.6.0'
+        required: true
+        type: string
+      owner_inventory:
+        description: 'Owner-side package inventory result (sent by DPB)'
+        required: true
+        type: choice
+        options:
+          - existing-package
+
+concurrency:
+  group: dpb-v060-ghcr
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: >-
+      github.repository == 'NathanVarner27/DistributionPackageBuilder-CLI' &&
+      github.repository_id == '1486676457' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'NathanVarner27' &&
+      github.triggering_actor == 'NathanVarner27' &&
+      inputs.approval == 'UPLOAD ghcr.io/nathanvarner27/distributionpackagebuilder-cli:0.6.0' &&
+      inputs.owner_inventory == 'existing-package'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PACKAGE: ghcr.io/nathanvarner27/distributionpackagebuilder-cli
+      VERSION: '0.6.0'
+      SOURCE_SHA: 98af478fc4d3463c779bd81b11015a2612093a64
+      TAG_OBJECT_SHA: d41b6813b4192ab4cff04e5b3fee0d3eaae8be97
+      PREVIOUS_DIGEST: sha256:b0068a3b352195ba597414a791c2ec9103ccfafad4793b06e87ff10a77722c44
+      OCI_DIGEST: sha256:a46dd11cfd525f5587f28a9696d7950071cdcca217ee2f1a83da1d856765f264
+    steps:
+      - name: Verify and stage the already published Windows release
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/dpb-ghcr-XXXXXXXX")
+          printf 'DPB_STAGE=%s\n' "$work" >> "$GITHUB_ENV"
+          mkdir "$work/assets" "$work/tools"
+          repo='https://github.com/NathanVarner27/DistributionPackageBuilder-CLI'
+          api='https://api.github.com/repos/NathanVarner27/DistributionPackageBuilder-CLI'
+          tag="v$VERSION"
+          get() { curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --retry 2 "$@"; }
+          get "$api" | jq -e '.id == 1486676457 and .full_name == "NathanVarner27/DistributionPackageBuilder-CLI" and .visibility == "public" and .default_branch == "main"' >/dev/null
+          get "$api/git/ref/tags/$tag" > "$work/tag.json"
+          jq -e --arg object "$TAG_OBJECT_SHA" '.object.type == "tag" and .object.sha == $object' "$work/tag.json" >/dev/null
+          get "$api/git/tags/$TAG_OBJECT_SHA" | jq -e --arg sha "$SOURCE_SHA" --arg tag "$tag" --arg object "$TAG_OBJECT_SHA" \
+            '.sha == $object and .tag == $tag and .object.type == "commit" and .object.sha == $sha and .verification.verified == true' >/dev/null
+          get "$api/git/commits/$SOURCE_SHA" | jq -e --arg sha "$SOURCE_SHA" \
+            '.sha == $sha and .verification.verified == true' >/dev/null
+          get "$api/releases/tags/$tag" > "$work/release.json"
+          jq -e --arg tag "$tag" \
+            '.tag_name == $tag and .draft == false and .prerelease == false and .immutable == true and (.assets | length) == 4' \
+            "$work/release.json" >/dev/null
+
+          cat > "$work/expected.txt" <<'SUMS'
+          b9eb0c9bc07063d4a2fecbd4e78ce6de13e8f8285c8972983f7514e4a7fbb7ba  DPB-0.6.0-Windows-Python.zip
+          81078124734f5e83b2d5d3aace6578566a3e4cfc366195da61cc4a5d76372ad9  DPB-0.6.0-Windows-Python.sha256.txt
+          SUMS
+          while read -r hash file; do
+            url="$repo/releases/download/$tag/$file"
+            jq -e --arg name "$file" --arg digest "sha256:$hash" --arg url "$url" \
+              '[.assets[] | select(.name == $name and .digest == $digest and .browser_download_url == $url and .state == "uploaded")] | length == 1' \
+              "$work/release.json" >/dev/null
+            get "$url" -o "$work/assets/$file"
+          done < "$work/expected.txt"
+          (
+            cd "$work/assets"
+            sha256sum --check "$work/expected.txt"
+          )
+
+          get 'https://github.com/oras-project/oras/releases/download/v1.3.4/oras_1.3.4_linux_amd64.tar.gz' \
+            -o "$work/tools/oras.tar.gz"
+          printf 'f27adb935022d94df8dc77719c322dda592c78a0d57a6f7dcdd8d900b248c454  %s\n' "$work/tools/oras.tar.gz" | sha256sum --check -
+          tar -xzf "$work/tools/oras.tar.gz" -C "$work/tools" oras
+          oras="$work/tools/oras"
+          (
+            cd "$work/assets"
+            "$oras" push --oci-layout "$work/layout:$VERSION" --no-tty \
+              --artifact-type application/vnd.dbp.windows-distribution.v1 \
+              --annotation "org.opencontainers.image.version=$VERSION" \
+              --annotation "org.opencontainers.image.source=$repo" \
+              --annotation "org.opencontainers.image.revision=$SOURCE_SHA" \
+              --annotation "org.opencontainers.image.url=$repo/releases/tag/$tag" \
+              --annotation 'org.opencontainers.image.description=DPB Windows ZIP for users with Python already installed; not a runnable container' \
+              --annotation org.opencontainers.image.created=2027-01-01T07:16:01Z \
+              DPB-0.6.0-Windows-Python.zip:application/zip \
+              DPB-0.6.0-Windows-Python.sha256.txt:text/plain
+          )
+          manifest=$("$oras" manifest fetch --descriptor --oci-layout "$work/layout:$VERSION" | jq -er '.digest')
+          test "$manifest" = "$OCI_DIGEST"
+          "$oras" pull --oci-layout "$work/layout:$VERSION" --output "$work/local-readback" --no-tty
+          (
+            cd "$work/local-readback"
+            test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 2
+            sha256sum --check "$work/expected.txt"
+          )
+          printf '%s\n' '{}' > "$work/anonymous.json"
+          previous=$("$oras" resolve --registry-config "$work/anonymous.json" "$PACKAGE:0.5.0")
+          test "$previous" = "$PREVIOUS_DIGEST"
+          printf 'Verified staged OCI manifest: %s\n' "$manifest"
+
+      - name: Upload one new GHCR tag and verify authenticated readback
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OWNER_INVENTORY: ${{ inputs.owner_inventory }}
+        run: |
+          set -euo pipefail
+          umask 077
+          oras="$DPB_STAGE/tools/oras"
+          auth="$DPB_STAGE/registry-auth.json"
+          trap 'rm -f -- "$auth"' EXIT
+          printf '%s' "$GHCR_TOKEN" | "$oras" login ghcr.io --username "$GITHUB_ACTOR" --password-stdin --registry-config "$auth"
+          unset GHCR_TOKEN
+          ref="$PACKAGE:$VERSION"
+          tags="$DPB_STAGE/tags.txt"
+          read_tags() {
+            "$oras" repo tags --registry-config "$auth" "$PACKAGE" >"$tags" 2>"$DPB_STAGE/tags.err"
+          }
+          require_fresh_tag() {
+            if grep -Ev '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$' "$tags" >/dev/null; then
+              echo 'STOP: Tag inventory was not in the expected format.' >&2
+              exit 1
+            fi
+            if grep -Fxq -- "$VERSION" "$tags"; then
+              echo 'STOP: GHCR tag already exists; no overwrite.' >&2
+              exit 1
+            fi
+          }
+
+          if [[ "$OWNER_INVENTORY" != existing-package ]] || ! read_tags ||
+             ! grep -Fxq '0.5.0' "$tags"; then
+            echo 'STOP: Existing package and baseline tag could not be verified. No upload attempted.' >&2
+            exit 1
+          fi
+          require_fresh_tag
+
+          # An explicit digest can only name these exact bytes; this does not set a tag.
+          "$oras" cp --from-oci-layout --to-registry-config "$auth" \
+            "$DPB_STAGE/layout:$VERSION" "$PACKAGE@$OCI_DIGEST"
+          for delay in 0 2 4 8; do
+            if (( delay )); then sleep "$delay"; fi
+            if staged=$("$oras" resolve --registry-config "$auth" "$PACKAGE@$OCI_DIGEST") &&
+               [[ "$staged" == "$OCI_DIGEST" ]] && read_tags; then
+              ready=yes
+              break
+            fi
+          done
+          if [[ "${ready:-no}" != yes ]]; then
+            echo 'STOP: Untagged digest may be staged, but tag inventory is unverified. No version tag was set.' >&2
+            exit 1
+          fi
+          require_fresh_tag
+          "$oras" tag --registry-config "$auth" "$PACKAGE@$OCI_DIGEST" "$VERSION"
+          if ! actual=$("$oras" resolve --registry-config "$auth" "$ref"); then
+            echo 'Upload may have succeeded. Investigate the existing tag; do not rerun blindly.' >&2
+            exit 1
+          fi
+          test "$actual" = "$OCI_DIGEST"
+          "$oras" pull --registry-config "$auth" "$PACKAGE@$actual" --output "$DPB_STAGE/remote-readback" --no-tty
+          (
+            cd "$DPB_STAGE/remote-readback"
+            test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 2
+            sha256sum --check "$DPB_STAGE/expected.txt"
+          )
+          printf 'PASS: %s resolved to %s; authenticated readback verified both files.\n' "$ref" "$actual"
+          public=$("$oras" resolve --registry-config "$DPB_STAGE/anonymous.json" "$ref")
+          test "$public" = "$OCI_DIGEST"
+          "$oras" pull --registry-config "$DPB_STAGE/anonymous.json" "$PACKAGE@$public" --output "$DPB_STAGE/public-readback" --no-tty
+          (cd "$DPB_STAGE/public-readback" && test "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 2 && sha256sum --check "$DPB_STAGE/expected.txt")
+          printf '%s\n' 'The new tag resolved anonymously and both public files match. Package visibility was not changed.'
