@@ -65,9 +65,17 @@ operation is not retried automatically. Scoop, WinGet, Scoop Extras, Microsoft
 Store, and SourceForge require the authenticated provider/PR handoff, with a
 recorded submission receipt and actual public checks; a local file delivery is
 an exact-copy operation, not a public listing. The new adapters require separate
-provider credentialed acceptance on a legitimate new release. The v0.7.0 candidate has not yet been published.
+provider credentialed acceptance on a legitimate new release. The v0.7.0 candidate was superseded before publication by v0.7.1; its signed tag is preserved.
 
 <!-- DPB RELEASE NOTES v0.7.0 END -->
+
+<!-- DPB RELEASE NOTES v0.7.1 BEGIN -->
+### What’s new in v0.7.1
+
+- **Live GitHub draft creation:** GitHub CLI rejects `--notes-from-tag` with an explicit `--repo`. DPB now reads the annotation from the authenticated, verified signed tag payload and passes exact UTF-8 notes via a separate local file. The notes file is not a release asset. The signed tag, exact-source attestations, Defender scans, owner inventory, draft-only first operation and no-overwrite protections remain required.
+- A failed v0.7.0 checkpoint and signed tag are retained; use a fresh reviewed queue for v0.7.1. Actual public publication remains separately approved and verified.
+
+<!-- DPB RELEASE NOTES v0.7.1 END -->
 
 ### Install from Microsoft Store (Windows x64)
 

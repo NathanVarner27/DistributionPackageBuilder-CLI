@@ -49,10 +49,40 @@ class LiveTest(unittest.TestCase):
             with self.assertRaises(CenterError):m.execute(s,self.path,'github',self.profile,[],approve='EXECUTE github owner/project v2.0.0',owner_absent=True,get=self.absent)
             tool.assert_not_called()
 
+    def signed_tag_fixture(self, notes='Reviewed release — exact notes\n'):
+        return {'tag':'v2.0.0','object':{'type':'commit','sha':COMMIT},
+                'message':notes+'-----BEGIN SSH SIGNATURE-----\nsynthetic\n',
+                'verification':{'verified':True,
+                    'payload':'object '+COMMIT+'\ntype commit\ntag v2.0.0\n'
+                              'tagger Test <test@example.invalid> 1 +0000\n\n'+notes}}
+
+    def test_tag_notes_fail_closed_for_missing_mismatched_or_unsafe_payload(self):
+        row={'version':'v2.0.0'}
+        good=self.signed_tag_fixture()
+        self.assertEqual(m._verified_tag_notes(good,row,COMMIT),'Reviewed release — exact notes\n')
+        for payload in (None, '', good['verification']['payload'].replace(COMMIT,'b'*40),
+                        good['verification']['payload'].replace('tag v2.0.0','tag v1.0.0'),
+                        good['verification']['payload']+'\x00', good['verification']['payload']+'x'*17000):
+            tag=self.signed_tag_fixture()
+            tag['verification']['payload']=payload
+            with self.subTest(payload_size=len(payload or '')), self.assertRaises(CenterError):
+                m._verified_tag_notes(tag,row,COMMIT)
+        bad=self.signed_tag_fixture();bad['verification']['verified']=False
+        with self.assertRaises(CenterError):m._verified_tag_notes(bad,row,COMMIT)
+
+    def test_missing_verified_tag_payload_blocks_before_provider_write(self):
+        s=self.start()
+        tag=self.signed_tag_fixture();tag['verification'].pop('payload')
+        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_source_attestation'),patch.object(m,'_tag_auth',return_value=tag),patch.object(m,'_find_release',return_value=None),patch.object(m,'_command') as command:
+            with self.assertRaisesRegex(CenterError,'payload missing'):
+                m.execute(s,self.path,'github',self.profile,[],approve='EXECUTE github owner/project v2.0.0',owner_absent=True,get=self.absent)
+            command.assert_not_called()
+        self.assertEqual(m.read(self.path)['progress']['github']['state'],'NOT_FOUND')
+
     def test_real_command_bound_to_exact_approval_and_draft_then_publish(self):
         s=self.start()
         approve='EXECUTE github owner/project v2.0.0'
-        with patch.object(m,'_trusted_exe',return_value='gh'), patch.object(m,'_source_attestation') as gate, patch.object(m,'_tag_auth'), patch.object(m,'_find_release',return_value=None), patch.object(m,'_command',return_value=SimpleNamespace(returncode=0)) as command:
+        with patch.object(m,'_trusted_exe',return_value='gh'), patch.object(m,'_source_attestation') as gate, patch.object(m,'_tag_auth',return_value=self.signed_tag_fixture()), patch.object(m,'_find_release',return_value=None), patch.object(m,'_command',return_value=SimpleNamespace(returncode=0)) as command:
             with self.assertRaises(CenterError):m.execute(s,self.path,'github',self.profile,[],approve='WRONG',owner_absent=True,get=self.absent)
             command.assert_not_called();gate.assert_not_called()
             def call(args,**_kw):
@@ -60,6 +90,14 @@ class LiveTest(unittest.TestCase):
                 self.assertEqual(args[:4],['gh','release','create','v2.0.0'])
                 self.assertIn('--draft',args)
                 self.assertIn('--verify-tag',args)
+                # GitHub CLI 2.104.0 explicitly rejects --notes-from-tag with --repo.
+                self.assertIn('--repo',args)
+                self.assertNotIn('--notes-from-tag',args)
+                notes_path=Path(args[args.index('--notes-file')+1])
+                self.assertEqual(notes_path.read_bytes(),'Reviewed release — exact notes\n'.encode('utf-8'))
+                self.assertEqual(len(args[4:args.index('--repo')]),1)
+                self.assertEqual(Path(args[4]).name,self.file.name)
+                self.assertNotIn(str(notes_path),args[4:args.index('--repo')])
                 return SimpleNamespace(returncode=0)
             command.side_effect=call
             m.execute(s,self.path,'github',self.profile,[],approve=approve,owner_absent=True,get=self.absent)
@@ -75,7 +113,7 @@ class LiveTest(unittest.TestCase):
 
     def test_failed_provider_attempt_never_auto_repeated(self):
         s=self.start()
-        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_source_attestation'),patch.object(m,'_tag_auth'),patch.object(m,'_find_release',return_value=None),patch.object(m,'_command',return_value=SimpleNamespace(returncode=1)) as command:
+        with patch.object(m,'_trusted_exe',return_value='gh'),patch.object(m,'_source_attestation'),patch.object(m,'_tag_auth',return_value=self.signed_tag_fixture()),patch.object(m,'_find_release',return_value=None),patch.object(m,'_command',return_value=SimpleNamespace(returncode=1)) as command:
             with self.assertRaises(CenterError):m.execute(s,self.path,'github',self.profile,[],approve='EXECUTE github owner/project v2.0.0',owner_absent=True,get=self.absent)
             self.assertEqual(m.read(self.path)['progress']['github']['state'],'CHECK_REQUIRED')
             command.reset_mock()
