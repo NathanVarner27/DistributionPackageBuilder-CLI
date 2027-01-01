@@ -38,6 +38,34 @@ For desktop package managers that require an EXE entry point, a separate [WinGet
 
 <!-- DPB RELEASE NOTES v0.6.0 END -->
 
+### Live release coordination (separate review candidate)
+
+Update Everywhere and Publish Everywhere still begin with an offline preview;
+the new **Start or resume LIVE release coordination** option is separate in this development candidate, not part of the already-published v0.6.0 release.
+Pin the reviewed source repository, signed commit, per-channel exact version
+and attached independently checked files. A local checkpoint distinguishes
+command accepted, externally reported submission, pending moderation, public
+listing and matching provider-declared hashes. It never treats a rehearsal as
+publication. GitHub Releases (draft, then explicit publication), GHCR, Chocolatey,
+PyPI wheels, npm and NuGet have narrowly gated native execution routes. They
+require a fresh exact-source GitHub attestation for every file, enabled current
+Windows Defender scanning on copies, unchanged bytes, explicit provider-owner
+inventory review, existing provider authentication and per-action typed approval.
+For a reviewed existing GHCR package, DPB can dispatch an exact owner-gated
+GitHub Actions workflow on verified `main` instead of needing a local registry
+token or changing the package's OCI layout. Review the complete workflow first;
+DPB checks the workflow commit and byte hash, authenticated package tag inventory,
+then sends the exact `approval=UPLOAD <ref>` and `owner_inventory=existing-package`
+inputs. A dispatch is queued, not published. For Chocolatey and NuGet, a separate
+signed recipe-build main commit and exact signer workflow can be approved when
+its package attestation differs from the signed application release source.
+The legacy remote publication suspension is unchanged. A failed or uncertain
+operation is not retried automatically. Scoop, WinGet, Scoop Extras, Microsoft
+Store, and SourceForge require the authenticated provider/PR handoff, with a
+recorded submission receipt and actual public checks; a local file delivery is
+an exact-copy operation, not a public listing. The new adapters require separate
+provider sandbox/Windows acceptance; existing v0.6.0 release work is independent.
+
 ### Install from Microsoft Store (Windows x64)
 
 Open [Distribution Package Builder in Microsoft Store](https://apps.microsoft.com/detail/9NP5FTG4996Z) and select **Get** or **Install**. The last confirmed public Store version is **0.5.0.0**; v0.6.0.0 is not yet confirmed available. The new package requires existing Python 3.12–3.14 and Windows .NET Framework. To check the Store-installed copy in PowerShell, run `dpbstore.exe --help`; after the new version is available, `dpbstore.exe --runtime-check` verifies its source files. Check the Store for the currently available version.
