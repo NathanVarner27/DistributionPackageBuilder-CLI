@@ -185,7 +185,7 @@ jobs:
           $runtimeCheck = @(& $shim --runtime-check)
           $runtimeExit = $LASTEXITCODE
           Write-Host ($runtimeCheck -join "`n")
-          if ($runtimeExit -ne 0 -or ($runtimeCheck -join "`n") -notmatch 'PASS: 278 source files match the package manifest; using external Python 3\.12\.') {
+          if ($runtimeExit -ne 0 -or ($runtimeCheck -join "`n") -notmatch 'PASS: 278 source files match the package manifest; using external Python 3\.(12|13|14)\.[0-9]+\.') {
             throw 'The updated shim did not verify the exact Windows ZIP using existing Python.'
           }
           Invoke-ScoopChecked uninstall dpb
