@@ -29,6 +29,12 @@ class SigningPreferencesTest(unittest.TestCase):
             signer.write_bytes(b'openssh fixture')
             with patch.object(signing.shutil, 'which', return_value=str(exe)):
                 self.assertEqual(signing._windows_tool(), signer.resolve())
+            for layout in ('mingw64', 'mingw32', 'ucrt64', 'usr'):
+                candidate = root / layout / 'bin' / 'git.exe'
+                candidate.parent.mkdir(parents=True, exist_ok=True)
+                candidate.write_bytes(b'git fixture')
+                with patch.object(signing.shutil, 'which', return_value=str(candidate)):
+                    self.assertEqual(signing._windows_tool(), signer.resolve())
             signer.unlink()
             with patch.object(signing.shutil, 'which', return_value=str(exe)):
                 with self.assertRaises(vault.SigningError):

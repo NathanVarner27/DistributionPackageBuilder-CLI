@@ -262,6 +262,30 @@ jobs:
           "DPB_APP_ONLY_ASSETS=$assets" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "DPB_APP_ONLY_RECEIPT=$(Join-Path $build 'build-review.json')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           Write-Host "PASS: $version exact source, both Windows launchers, version, and license display."
+      - name: Scan exact package files with enabled Windows Defender
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $folder = $env:DPB_APP_ONLY_ASSETS
+          $files = @(Get-ChildItem -LiteralPath $folder -File)
+          if ($files.Count -ne 4) { throw 'Expected four exact app-only release files.' }
+          $before = @{}
+          foreach ($file in $files) { $before[$file.Name] = (Get-FileHash -LiteralPath $file.FullName).Hash }
+          $status = Get-MpComputerStatus
+          if (!$status.AntivirusEnabled -or $null -eq $status.AntivirusSignatureLastUpdated -or ((Get-Date) - $status.AntivirusSignatureLastUpdated).TotalDays -gt 7) { throw 'Current Defender antivirus unavailable; release held.' }
+          $since = Get-Date
+          Start-MpScan -ScanType CustomScan -ScanPath $folder -ErrorAction Stop
+          $detections = @(Get-MpThreatDetection -ErrorAction Stop | Where-Object {
+              $_.InitialDetectionTime -ge $since -or (@($_.Resources) -join ' ').IndexOf($folder, [StringComparison]::OrdinalIgnoreCase) -ge 0
+          })
+          if ($detections.Count) { throw 'Defender detection reported; release held.' }
+          foreach ($file in $files) { if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $before[$file.Name]) { throw 'Artifact changed during scan.' } }
+          $receipt = Get-Content -LiteralPath $env:DPB_APP_ONLY_RECEIPT -Raw | ConvertFrom-Json
+          $receipt.native_windows_execution_verified = $true
+          $receipt | Add-Member -NotePropertyName defender_scan_completed -NotePropertyValue $true
+          $receipt | Add-Member -NotePropertyName defender_detections -NotePropertyValue 0
+          $receipt | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $env:DPB_APP_ONLY_RECEIPT -Encoding UTF8
+          Write-Host 'PASS: exact package hashes unchanged and no Defender detection reported.'
       - uses: actions/upload-artifact@v6
         with:
           name: DPB-app-only-reviewed-assets
@@ -272,3 +296,25 @@ jobs:
           name: DPB-app-only-build-review
           path: ${{ env.DPB_APP_ONLY_RECEIPT }}
           if-no-files-found: error
+
+  attest-app-only-main:
+    name: Attest reviewed app-only main release assets (NO PUBLICATION)
+    if: github.repository == 'NathanVarner27/DistributionPackageBuilder-CLI' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [tests, linux-compatibility, projectshell-package-windows, dpb-app-only-package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: DPB-app-only-reviewed-assets
+          path: release-assets
+      - name: Check exact artifact inventory
+        run: |
+          test "$(find release-assets -maxdepth 1 -type f | wc -l)" -eq 4
+          ls -1 release-assets
+      - uses: actions/attest@v4
+        with:
+          subject-path: release-assets/*

@@ -109,7 +109,7 @@ def _windows_tool():
     if exe.name.casefold() != 'git.exe' or exe.parent.name.casefold() not in ('cmd', 'bin'):
         raise SigningError('Choose an existing trusted Git for Windows installation.')
     root = exe.parent.parent
-    if exe.parent.name.casefold() == 'bin' and root.name.casefold() in ('mingw64', 'mingw32'):
+    if exe.parent.name.casefold() == 'bin' and root.name.casefold() in ('mingw64', 'mingw32', 'ucrt64', 'usr'):
         root = root.parent
     candidate = root / 'usr' / 'bin' / 'ssh-keygen.exe'
     if (not candidate.is_file() or candidate.stat().st_size > 20*1024*1024 or
